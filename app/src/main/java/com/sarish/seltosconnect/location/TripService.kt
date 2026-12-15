@@ -176,7 +176,7 @@ class TripService : Service(), LocationListener, SensorEventListener {
         val loc = last ?: return
         if (jolt >= POTHOLE_JOLT && speed >= 15 && now - lastPothole > 2000) {
             lastPothole = now
-            Store.addPothole(this, Pothole(now, loc.latitude, loc.longitude, jolt / SensorManager.GRAVITY_EARTH, _live.value.start))
+            Store.addPothole(this, Pothole(now, loc.latitude, loc.longitude, (jolt / SensorManager.GRAVITY_EARTH).toDouble(), _live.value.start))
             _live.value = _live.value.copy(potholes = _live.value.potholes + 1)
         }
     }
