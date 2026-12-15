@@ -1,0 +1,205 @@
+package com.sarish.seltosconnect.ui
+
+import android.app.DatePickerDialog
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sarish.seltosconnect.data.Reminder
+import com.sarish.seltosconnect.data.Store
+import com.sarish.seltosconnect.reminders.Due
+import com.sarish.seltosconnect.reminders.DueState
+import com.sarish.seltosconnect.reminders.ReminderWorker
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val presets = listOf("Periodic service", "Insurance renewal", "PUC certificate", "Tyre rotation", "Battery check", "FASTag recharge")
+
+private fun dotFor(st: DueState) = when (st) { DueState.OVERDUE -> Bad; DueState.SOON -> Warn; else -> Good }
+
+@Composable
+fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    val changes by Store.changes.collectAsState()
+    val reminders = remember(changes) { Store.reminders(ctx) }
+    val odo = remember(changes) { Store.estimatedOdometer(ctx) }
+    var editing by remember { mutableStateOf<Reminder?>(null) }
+    var odoDialog by remember { mutableStateOf(false) }
+    val sorted = reminders.sortedWith(compareByDescending<Reminder> { Due.state(it, odo).ordinal }.thenBy { it.dueDate ?: Long.MAX_VALUE })
+    val service = reminders.firstOrNull { it.title.contains("service", ignoreCase = true) }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp)) {
+        Reveal(0) { ScreenTitle("Service and documents", "Care plan") }
+
+        Reveal(1) {
+            Column {
+                Hairline()
+                Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("Odometer")
+                        Metric(odo?.let { "%,d".format(it) } ?: "--", "km", 40.sp)
+                    }
+                    Pill("Update", primary = false) { odoDialog = true }
+                }
+                Hairline()
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+
+        if (service != null) Reveal(2) {
+            val st = Due.state(service, odo)
+            // progress through the service interval: 10,000 km or 1 year, whichever applies
+            val frac = when {
+                service.dueKm != null && odo != null -> 1f - ((service.dueKm - odo) / 10_000f)
+                service.dueDate != null -> 1f - ((service.dueDate - System.currentTimeMillis()) / (365f * 86_400_000f))
+                else -> 0f
+            }
+            LuxCard(accent = Ice.copy(alpha = 0.45f), onClick = { editing = service }) {
+                Eyebrow("Next service", color = Ice)
+                Text(service.title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight(300), modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+                ProgressLine(frac, if (st == DueState.OVERDUE) Bad else Ice)
+                Text(ReminderWorker.describe(service, odo), color = Ink2, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+
+        Reveal(3) {
+            Column {
+                if (reminders.isEmpty()) {
+                    Text("Add your next service, insurance and PUC dates, or scan the documents with AI.", color = Ink2, fontSize = 13.sp,
+                        lineHeight = 19.sp, modifier = Modifier.padding(vertical = 8.dp))
+                }
+                sorted.filter { it.id != service?.id }.forEach { r ->
+                    val st = Due.state(r, odo)
+                    LuxCard(onClick = { editing = r }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Dot(dotFor(st))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(r.title, color = Ink, fontSize = 14.sp)
+                                Text(
+                                    if (st == DueState.OVERDUE) "Overdue · ${ReminderWorker.describe(r, odo)}" else ReminderWorker.describe(r, odo),
+                                    color = if (st == DueState.OVERDUE) Bad else Ink2, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp),
+                                )
+                            }
+                            if (st == DueState.OVERDUE) Eyebrow("Renew", color = Ice)
+                        }
+                    }
+                }
+            }
+        }
+
+        Reveal(4) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+                Pill("Add reminder", Modifier.weight(1f)) { editing = Reminder(System.currentTimeMillis(), "", null, null, "") }
+                Pill("Scan document", Modifier.weight(1f), primary = false) { goTo(4) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+
+    editing?.let { r -> ReminderDialog(r, isNew = reminders.none { it.id == r.id }, onDone = { editing = null }) }
+
+    if (odoDialog) {
+        var text by remember { mutableStateOf(odo?.toString() ?: "") }
+        AlertDialog(
+            onDismissRequest = { odoDialog = false },
+            containerColor = Card,
+            title = { Text("Current odometer", color = Ink) },
+            text = {
+                OutlinedTextField(text, { text = it.filter(Char::isDigit) }, label = { Text("km") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            },
+            confirmButton = {
+                TextButton(onClick = { text.toIntOrNull()?.let { Store.setOdometer(ctx, it) }; odoDialog = false }) { Text("Save", color = Ice) }
+            },
+            dismissButton = { TextButton(onClick = { odoDialog = false }) { Text("Cancel", color = Ink2) } },
+        )
+    }
+}
+
+@Composable
+private fun ReminderDialog(initial: Reminder, isNew: Boolean, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    var title by remember { mutableStateOf(initial.title) }
+    var date by remember { mutableStateOf(initial.dueDate) }
+    var km by remember { mutableStateOf(initial.dueKm?.toString() ?: "") }
+    var notes by remember { mutableStateOf(initial.notes) }
+    val fmt = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
+
+    AlertDialog(
+        onDismissRequest = onDone,
+        containerColor = Card,
+        title = { Text(if (isNew) "New reminder" else "Edit reminder") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isNew) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        presets.forEach { p -> FilterChip(selected = title == p, onClick = { title = p }, label = { Text(p) }) }
+                    }
+                }
+                OutlinedTextField(title, { title = it }, label = { Text("What") }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = {
+                    val cal = Calendar.getInstance().apply { date?.let { timeInMillis = it } }
+                    DatePickerDialog(ctx, { _, y, m, d ->
+                        date = Calendar.getInstance().apply { set(y, m, d, 9, 0, 0) }.timeInMillis
+                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(date?.let { "Due ${fmt.format(Date(it))}" } ?: "Set due date (optional)")
+                }
+                OutlinedTextField(km, { km = it.filter(Char::isDigit) }, label = { Text("Due at odometer km (optional)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(notes, { notes = it }, label = { Text("Notes (policy no., dealer…)") }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (title.isNotBlank()) {
+                    Store.saveReminder(ctx, initial.copy(title = title.trim(), dueDate = date, dueKm = km.toIntOrNull(), notes = notes.trim()))
+                }
+                onDone()
+            }) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (!isNew) TextButton(onClick = { Store.deleteReminder(ctx, initial.id); onDone() }) { Text("Delete", color = KiaRed) }
+                TextButton(onClick = onDone) { Text("Cancel") }
+            }
+        },
+    )
+}
