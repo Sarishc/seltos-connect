@@ -106,16 +106,17 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         Reveal(2) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 QuickAction(if (connected) Icons.Outlined.BluetoothConnected else Icons.Outlined.Bluetooth,
-                    if (connected) "Disconnect OBD" else "Link OBD dongle", active = connected) {
+                    if (connected) "Disconnect OBD" else "Link OBD dongle", active = connected,
+                    caption = when (status) { ObdStatus.CONNECTED -> "Linked"; ObdStatus.CONNECTING -> "Linking"; else -> "Link" }) {
                     when {
                         connected || status == ObdStatus.CONNECTING -> obd.disconnect()
                         dongle != null -> obd.connect(dongle)
                         else -> picking = true
                     }
                 }
-                QuickAction(Icons.Outlined.MonitorHeart, "Health scan") { goTo(1) }
-                QuickAction(Icons.Outlined.NearMe, "Find my car") { goTo(2) }
-                QuickAction(Icons.Outlined.AutoAwesome, "Ask AI") { goTo(4) }
+                QuickAction(Icons.Outlined.MonitorHeart, "Health scan", caption = "Scan") { goTo(1) }
+                QuickAction(Icons.Outlined.NearMe, "Find my car", caption = "Locate") { goTo(2) }
+                QuickAction(Icons.Outlined.AutoAwesome, "Ask AI", caption = "Ask AI") { goTo(4) }
             }
         }
 

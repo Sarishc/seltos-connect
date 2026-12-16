@@ -13,7 +13,6 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -144,7 +143,7 @@ fun CarScreen(modifier: Modifier) {
                     fuel.take(3).forEach { f ->
                         Hairline()
                         Row(
-                            Modifier.fillMaxWidth().clickable { fuelDialog = f to false }.padding(horizontal = 18.dp, vertical = 12.dp),
+                            Modifier.fillMaxWidth().pressable("Edit fill-up") { fuelDialog = f to false }.padding(horizontal = 18.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(dfmt.format(Date(f.time)), color = Ink2, fontSize = 12.sp, modifier = Modifier.width(56.dp))
@@ -218,7 +217,7 @@ fun CarScreen(modifier: Modifier) {
                                 t.stops.forEach { st ->
                                     Text("Stopped %.0f min · ${hfmt.format(Date(st.start))}${if (st.engineOff) " · engine off" else ""}".format(st.minutes),
                                         color = Ice, fontSize = 12.sp,
-                                        modifier = Modifier.padding(vertical = 4.dp).clickable {
+                                        modifier = Modifier.padding(vertical = 4.dp).pressable("Open in maps") {
                                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${st.lat},${st.lon}?q=${st.lat},${st.lon}(Stop)")))
                                         })
                                 }
@@ -267,7 +266,7 @@ fun CarScreen(modifier: Modifier) {
                 }
                 potholes.take(3).forEach { ph ->
                     Text("%.1f g · ${DateUtils.getRelativeTimeSpanString(ph.time)}".format(ph.peakG), color = Ice, fontSize = 12.sp,
-                        modifier = Modifier.padding(vertical = 4.dp).clickable {
+                        modifier = Modifier.padding(vertical = 4.dp).pressable("Open in maps") {
                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${ph.lat},${ph.lon}?q=${ph.lat},${ph.lon}(Pothole)")))
                         })
                 }

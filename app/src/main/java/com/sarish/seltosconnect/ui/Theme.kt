@@ -76,6 +76,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -333,27 +335,56 @@ fun GlassStatus(text: String, color: Color = Ice, onClick: (() -> Unit)? = null)
  * round touch area that shows a faint disc on hover or press. Several sit in one quiet row.
  */
 @Composable
-fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, active: Boolean = false, onClick: () -> Unit) {
+fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, active: Boolean = false, caption: String? = null, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val hovered by src.collectIsHoveredAsState()
     val haptic = LocalHapticFeedback.current
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, Motion.press(), label = "qaScale")
-    val disc by animateColorAsState(if (pressed || hovered) CardPressed else Color.Transparent, Motion.glide(), label = "qaDisc")
+    val disc by animateColorAsState(if (pressed || hovered) CardPressed else Card, Motion.glide(), label = "qaDisc")
     val tint by animateColorAsState(if (active) Ice else if (hovered) Ink else Ink2, Motion.glide(), label = "qaTint")
-    Box(
+    Column(
         modifier
-            .size(56.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(CircleShape)
-            .background(disc, CircleShape)
-            .clickable(interactionSource = src, indication = ripple(color = Color.White), role = Role.Button, onClickLabel = label) {
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(interactionSource = src, indication = null, role = Role.Button, onClickLabel = label) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
-            },
-        contentAlignment = Alignment.Center,
+            }
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(26.dp))
+        Box(
+            Modifier
+                .size(56.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(CircleShape)
+                .background(disc, CircleShape)
+                .indication(src, ripple(color = Color.White)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = if (caption == null) label else null, tint = tint, modifier = Modifier.size(24.dp))
+        }
+        if (caption != null) {
+            Text(caption, color = if (active) Ice else Ink2, fontSize = 12.sp, maxLines = 1,
+                modifier = Modifier.padding(top = 8.dp).semantics { contentDescription = label })
+        }
     }
+}
+
+/**
+ * Press and hover feedback for a plain tappable row or link (ripple, a small spring, a faint hover tint),
+ * so lists and links behave like the rest of the app.
+ */
+fun Modifier.pressable(onClickLabel: String? = null, onClick: () -> Unit): Modifier = composed {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val hovered by src.collectIsHoveredAsState()
+    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, Motion.press(), label = "pressScale")
+    val bg by animateColorAsState(if (hovered) Card else Color.Transparent, Motion.glide(), label = "pressHover")
+    this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .clip(RoundedCornerShape(8.dp))
+        .background(bg)
+        .clickable(interactionSource = src, indication = ripple(color = Color.White), role = Role.Button, onClickLabel = onClickLabel) { onClick() }
 }
 
 /**
@@ -364,9 +395,11 @@ fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = Modifier,
 fun MenuRow(icon: ImageVector, title: String, subtitle: String?, tint: Color = Ink2, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
+    val pressed by src.collectIsPressedAsState()
     val bg by animateColorAsState(if (hovered) Card else Color.Transparent, Motion.glide(), label = "rowBg")
+    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, Motion.press(), label = "rowScale")
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg)
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(10.dp)).background(bg)
             .clickable(interactionSource = src, indication = ripple(color = Color.White), role = Role.Button) { onClick() }
             .padding(horizontal = 4.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
