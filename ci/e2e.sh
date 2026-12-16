@@ -375,6 +375,53 @@ grep -o 'android.title=String ([^)]*\(overdue\|due soon\))' $OUT/_notif.txt | so
 rm -f $OUT/_notif.txt
 shot reminders_after_check
 
+# ---------- 9. Real Gemini (only when the GEMINI_API_KEY repo secret is set) ----------
+# Same real photos, real Google model. The key comes from the environment (GitHub masks it in logs);
+# it is never written to results, and the app's saved-keys listing above leaves it out.
+real_text() { dump >/dev/null && python3 - "$OUT/ui.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+print(" | ".join(n.get("text") for n in ET.parse(sys.argv[1]).getroot().iter("node") if n.get("text")))
+PY
+}
+if [ -n "${GEMINI_API_KEY:-}" ]; then
+  log "== Real Gemini (GEMINI_API_KEY secret is set)"
+  : > $OUT/real_ai.txt
+  adb shell am start -W --activity-clear-task -n $PKG/.MainActivity --es ai_key "$GEMINI_API_KEY" --es ai_base "" --ei tab 4 >/dev/null
+  sleep 3
+  if tap "Ask anything about your Seltos" && tap "^New chat$" ; then :; fi
+  tap "Is my car healthy right now" && sleep 25
+  T=$(real_text); echo "CHAT: $T" >> $OUT/real_ai.txt; shot real_ai_chat
+  echo "$T" | grep -qi "MOCK" && fail "Real chat still answered by the mock" \
+    || { echo "$T" | grep -qiE "battery|coolant|code|engine|health" && pass "Real Gemini chat answers about the car" || fail "Real Gemini chat gave no answer"; }
+  back
+  push_photo $IMG/warning_lights.jpg
+  if tap "^Read a warning light"; then
+    tap "^From gallery$" && pick_photo && sleep 25
+    T=$(real_text); echo "LIGHTS: $T" >> $OUT/real_ai.txt; shot real_ai_lights
+    echo "$T" | grep -qiE "check.engine|engine|EPC|ABS|traction|stability|steering" \
+      && pass "Real Gemini reads the warning lights in the real dashboard photo" || fail "Real Gemini did not name the warning lights"
+    back
+  fi
+  push_photo $IMG/fuel_receipt.jpg
+  if tap "^Scan a document"; then
+    tap "^From gallery$" && pick_photo && sleep 25
+    T=$(real_text); echo "DOC: $T" >> $OUT/real_ai.txt; shot real_ai_doc
+    echo "$T" | grep -qiE "BHP|petrol|fuel|6\.00|6\.0" && pass "Real Gemini reads the real petrol receipt" || fail "Real Gemini did not read the receipt"
+    back
+  fi
+  push_photo $IMG/parts_invoice.jpg
+  if tap "^Audit a service bill"; then
+    tap "^From gallery$" && pick_photo && tap "^Audit bill$" && sleep 30
+    T=$(real_text); echo "AUDIT: $T" >> $OUT/real_ai.txt; shot real_ai_audit
+    echo "$T" | grep -qiE "tube|tyre|tire|20" && pass "Real Gemini audits the real parts invoice" || fail "Real Gemini did not audit the invoice"
+    back
+  fi
+  # the key must not end up anywhere in what this test publishes
+  grep -rqF "$GEMINI_API_KEY" $OUT && fail "API key found in test output" || pass "API key appears nowhere in the published test output"
+else
+  log "INFO  Real Gemini pass skipped: no GEMINI_API_KEY secret (AI answers above come from the mock server)"
+fi
+
 # ---------- wrap up ----------
 adb logcat -d > $OUT/logcat.txt
 grep -n -A25 "FATAL EXCEPTION\|ANR in $PKG" $OUT/logcat.txt > $OUT/crashes.txt && fail "Crash or ANR in logcat (see crashes.txt)" || echo "No crashes" > $OUT/crashes.txt

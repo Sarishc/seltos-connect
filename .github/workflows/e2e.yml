@@ -44,6 +44,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: bash ci/e2e.sh
+        env:
+          # optional: when set, the test also runs the AI tools against the real Gemini API
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -76,6 +76,15 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 // ---------------------------------------------------------------------------
 // Car hero: the owner's own photo of their black Seltos
@@ -135,7 +144,7 @@ fun CarHero(caption: String?, height: Dp = 200.dp) {
         } else {
             // No photo yet: show the studio render, with a small chip to add your own photo
             Box(Modifier.fillMaxWidth().height(height)) {
-                CarRender(Modifier.fillMaxSize())
+                StudioCar(Modifier.fillMaxSize())
                 Box(
                     Modifier.align(Alignment.TopEnd).size(40.dp).clip(CircleShape)
                         .combinedClickable(onClick = pick),
@@ -332,6 +341,61 @@ fun RouteSketch(
         drawCircle(Ink, 4.dp.toPx(), Offset(pr.x(points.first().lon), pr.y(points.first().lat)))
         drawCircle(Ice, 6.dp.toPx(), Offset(pr.x(points.last().lon), pr.y(points.last().lat)))
         drawCircle(Bg, 2.5.dp.toPx(), Offset(pr.x(points.last().lon), pr.y(points.last().lat)))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The owner's car photo, staged like a studio shot
+// ---------------------------------------------------------------------------
+
+/**
+ * The owner's own side-view photo of their black Seltos (res/drawable-nodpi/seltos_side.webp,
+ * background already cut out), staged on the dark page: a soft backdrop light so the black paint
+ * separates from the page, a light pool and contact shadow on the floor, a faint mirror reflection,
+ * a glide-in the first time it shows and a slow band of light across the paint.
+ */
+@Composable
+fun StudioCar(modifier: Modifier = Modifier) {
+    val car = ImageBitmap.imageResource(com.sarish.seltosconnect.R.drawable.seltos_side)
+    val t = rememberInfiniteTransition(label = "studioCar")
+    val sweep by t.animateFloat(-0.5f, 1.5f, infiniteRepeatable(tween(6500, easing = LinearEasing), RepeatMode.Restart), label = "carSweep")
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(1100, easing = Motion.Decelerate)) }
+    Canvas(modifier.semantics { contentDescription = "Your Seltos" }) {
+        val e = enter.value
+        val w = minOf(size.width * 0.96f, size.height * 0.72f * car.width / car.height)
+        val h = w * car.height / car.width
+        val left = (size.width - w) / 2 + (1f - e) * size.width * 0.05f
+        val top = size.height * 0.70f - h
+        val floorY = top + h * 0.985f
+        val cx = left + w / 2
+
+        // backdrop light behind the car, so black paint reads against the dark page
+        drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f * e), Color.Transparent), center = Offset(cx, top + h * 0.55f), radius = w * 0.62f),
+            topLeft = Offset(cx - w * 0.7f, top - h * 0.25f), size = Size(w * 1.4f, h * 1.4f))
+        // light pool on the floor
+        drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.09f * e), Color.Transparent), center = Offset(cx, floorY), radius = w * 0.55f),
+            topLeft = Offset(cx - w * 0.62f, floorY - h * 0.16f), size = Size(w * 1.24f, h * 0.32f))
+        // faint mirror reflection, fading out downwards
+        withTransform({ scale(1f, -1f, pivot = Offset(0f, floorY)) }) {
+            drawImage(car, dstOffset = IntOffset(left.toInt(), (floorY - h).toInt()), dstSize = IntSize(w.toInt(), h.toInt()),
+                alpha = 0.16f * e, filterQuality = FilterQuality.Medium)
+        }
+        drawRect(Brush.verticalGradient(listOf(Bg.copy(alpha = 0.55f), Bg), startY = floorY, endY = floorY + h * 0.45f),
+            topLeft = Offset(0f, floorY), size = Size(size.width, size.height - floorY))
+        // contact shadow under the tyres
+        drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.85f * e), Color.Transparent), center = Offset(cx, floorY), radius = w * 0.5f),
+            topLeft = Offset(left + w * 0.02f, floorY - h * 0.035f), size = Size(w * 0.96f, h * 0.07f))
+
+        // the car, with a slow band of light across the paint (drawn only where the car is)
+        val dst = Rect(left, top, left + w, top + h)
+        drawIntoCanvas { it.saveLayer(dst, Paint()) }
+        drawImage(car, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(w.toInt(), h.toInt()), alpha = e, filterQuality = FilterQuality.High)
+        val bx = left + sweep * w
+        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
+            start = Offset(bx - w * 0.12f, top), end = Offset(bx + w * 0.04f, top + h)),
+            topLeft = dst.topLeft, size = dst.size, blendMode = BlendMode.SrcAtop)
+        drawIntoCanvas { it.restore() }
     }
 }
 
