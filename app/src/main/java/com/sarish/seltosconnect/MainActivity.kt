@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
         askPermissions.launch(perms.toTypedArray())
 
         val startTab = intent.getIntExtra("tab", 0)
+        if (intent.getBooleanExtra("demo", false)) com.sarish.seltosconnect.data.DemoData.seedIfEmpty(this)
 
         setContent {
             SeltosTheme {
