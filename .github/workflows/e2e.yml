@@ -1,0 +1,70 @@
+name: End-to-end test
+
+# Debug build on an emulator with demo data, a simulated OBD dongle replaying real recorded drives
+# (ci/testdata), the emulator GPS following a real recorded trip, real photos, and a mock Gemini server.
+# Screenshots and results are uploaded as the "e2e-results" artifact. No real key or car is used.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: write
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build test APK (debug, with the emulator-test hooks; never published)
+        run: gradle assembleDebug -PtestHooks=true --console=plain --no-daemon
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run end-to-end test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash ci/e2e.sh
+        env:
+          # optional: when set, the test also runs the AI tools against the real Gemini API
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: shots-e2e/
+
+      - name: Publish screenshots to the ci-e2e-shots branch
+        if: always()
+        run: |
+          mkdir -p /tmp/pub && cp -r shots-e2e/* /tmp/pub/ 2>/dev/null || true
+          cd /tmp/pub
+          git init -q -b ci-e2e-shots
+          git config user.name "ci" && git config user.email "ci@users.noreply.github.com"
+          git add -A && git commit -qm "E2E results for ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-e2e-shots
+
+      - name: Fail on any failed check
+        run: |
+          cat shots-e2e/results.txt
+          ! grep -q '^FAIL' shots-e2e/results.txt

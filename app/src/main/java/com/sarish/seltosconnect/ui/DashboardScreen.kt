@@ -2,6 +2,7 @@ package com.sarish.seltosconnect.ui
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,8 +10,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.BluetoothConnected
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.LocalGasStation
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -20,7 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,51 +59,104 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp)) {
+    val odo = remember(changes) { Store.estimatedOdometer(ctx) }
+    val nextKm = remember(changes, odo) {
+        odo?.let { o -> Store.reminders(ctx).mapNotNull { it.dueKm }.filter { it > o }.minOrNull()?.let { it - o } }
+    }
+
+    val fuel = remember(changes) { Store.fuel(ctx) }
+    val statusLine = buildString {
+        append(when (status) {
+            ObdStatus.CONNECTED -> if ((live.rpm ?: 0) > 0) "OBD linked · engine running" else "OBD linked"
+            ObdStatus.CONNECTING -> "Linking to OBD"
+            else -> parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" } ?: "Offline"
+        })
+        odo?.let { append(" · ${"%,d".format(it)} km") }
+    }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 22.dp)) {
+        // ---- Name and one status line ----
         Reveal(0) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                Column {
-                    Eyebrow(greeting)
-                    Spacer(Modifier.height(6.dp))
-                    DisplayTitle("Seltos", 22.sp)
-                    Text("HTK(O) · ${Store.carEngine(ctx).substringBefore(",")} · ${Store.carGearbox(ctx).substringBefore(" ")}",
-                        color = Ink2, fontSize = 12.sp, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 4.dp))
+            Column {
+                Text("Seltos", color = Ink, fontSize = 34.sp, fontWeight = FontWeight(400), letterSpacing = (-0.5).sp)
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (status == ObdStatus.CONNECTED || status == ObdStatus.CONNECTING) {
+                        PulseDot(if (connected) Good else Warn, true)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(statusLine, color = Ink2, fontSize = 14.sp)
                 }
-                StatusChip(
-                    when (status) { ObdStatus.CONNECTED -> "OBD linked"; ObdStatus.CONNECTING -> "Linking"; else -> "Offline" },
-                    when (status) { ObdStatus.CONNECTED -> Good; ObdStatus.CONNECTING -> Warn; ObdStatus.ERROR -> Bad; else -> Ink3 },
-                    pulsing = status == ObdStatus.CONNECTED || status == ObdStatus.CONNECTING,
-                )
             }
         }
-        Spacer(Modifier.height(18.dp))
 
+        // ---- The car: large and edge to edge, like a studio shot ----
         Reveal(1) {
-            CarHero(caption = parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" })
+            Box(Modifier.layout { m, c ->
+                // ignore the page's side padding so the car can use the full screen width
+                val bleed = 24.dp.roundToPx()
+                val w = c.maxWidth + 2 * bleed
+                val pl = m.measure(c.copy(minWidth = w, maxWidth = w))
+                layout(c.maxWidth, pl.height) { pl.place(-bleed, 0) }
+            }) {
+                CarHero(caption = null, height = 250.dp)
+            }
         }
-        Spacer(Modifier.height(14.dp))
 
+        // ---- One row of quiet icon controls (each does something real) ----
         Reveal(2) {
-            Column {
-                Hairline()
-                Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                QuickAction(if (connected) Icons.Outlined.BluetoothConnected else Icons.Outlined.Bluetooth,
+                    if (connected) "Disconnect OBD" else "Link OBD dongle", active = connected,
+                    caption = when (status) { ObdStatus.CONNECTED -> "Linked"; ObdStatus.CONNECTING -> "Linking"; else -> "Link" }) {
+                    when {
+                        connected || status == ObdStatus.CONNECTING -> obd.disconnect()
+                        dongle != null -> obd.connect(dongle)
+                        else -> picking = true
+                    }
+                }
+                QuickAction(Icons.Outlined.MonitorHeart, "Health scan", caption = "Scan") { goTo(1) }
+                QuickAction(Icons.Outlined.NearMe, "Find my car", caption = "Locate") { goTo(2) }
+                QuickAction(Icons.Outlined.AutoAwesome, "Ask AI", caption = "Ask AI") { goTo(4) }
+            }
+        }
+
+        // ---- The list: thin icons, plain words, lots of air ----
+        Reveal(3) {
+            Column(Modifier.padding(top = 10.dp)) {
+                MenuRow(Icons.Outlined.MonitorHeart, "Health", "Score, fault codes and systems") { goTo(1) }
+                MenuRow(Icons.Outlined.LocationOn, "Location",
+                    parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" } ?: "Save where you park") { goTo(2) }
+                MenuRow(Icons.Outlined.Route, "Trips", "Journeys, routes and AI coaching") { goTo(2) }
+                MenuRow(Icons.Outlined.LocalGasStation, "Fuel",
+                    fuel.maxByOrNull { it.time }?.let { "Last fill ${"%.1f".format(it.litres)} L" } ?: "Log fill-ups, see km/l") { goTo(2) }
+                MenuRow(Icons.Outlined.Build, "Service",
+                    nextKm?.let { "Next service in ${"%,d".format(it)} km" } ?: "Service, insurance and PUC") { goTo(3) }
+                MenuRow(Icons.Outlined.AutoAwesome, "Assistant", "Ask anything about your car") { goTo(4) }
+            }
+        }
+
+        Reveal(4) { SectionHeader("Live data") }
+
+        // ---- Instrument cluster: rev ring and speed, like the car's own dials ----
+        Reveal(5) {
+            LuxCard(padding = 18.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     RingGauge(
                         value = (live.rpm ?: 0).toFloat(), max = 7000f, label = "rpm",
                         display = live.rpm?.let { "%,d".format(it) } ?: "--", warnAt = 5500f,
                     )
-                    Column {
-                        Text(live.speedKmh?.toString() ?: "--", fontSize = 64.sp, fontWeight = FontWeight(200), color = Ink, lineHeight = 64.sp)
-                        Eyebrow("km/h", modifier = Modifier.padding(top = 4.dp))
+                    Column(Modifier.weight(1f)) {
+                        RollingText(live.speedKmh?.toString() ?: "--",
+                            TextStyle(fontFamily = Body, fontSize = 68.sp, fontWeight = FontWeight(200), color = Ink, lineHeight = 68.sp,
+                                fontFeatureSettings = TABULAR))
+                        Eyebrow("km/h", modifier = Modifier.padding(top = 2.dp))
                     }
                 }
-                Hairline()
             }
         }
-        Spacer(Modifier.height(14.dp))
 
-        Reveal(3) {
-            Column {
+        Reveal(5) {
+            Column(Modifier.padding(top = 4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Tile(Modifier.weight(1f), "Coolant", live.coolantC?.toString(), "°C", warn = (live.coolantC ?: 0) >= 105)
                     Tile(Modifier.weight(1f), "Battery", live.batteryV?.let { "%.1f".format(it) }, "V", warn = live.batteryV?.let { it < 12.0 } ?: false)
@@ -107,8 +174,8 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
             }
         }
 
-        Reveal(4) {
-            Column(Modifier.padding(top = 6.dp)) {
+        Reveal(6) {
+            Column(Modifier.padding(top = 8.dp)) {
                 if (!connected) {
                     Text(
                         if (dongle == null) "Plug an ELM327 Bluetooth 3.0 dongle into the OBD port under the dashboard, below the steering column, " +
@@ -149,9 +216,12 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
 
 @Composable
 private fun Tile(modifier: Modifier, label: String, value: String?, unit: String, warn: Boolean = false) {
-    LuxCard(modifier, accent = if (warn) Bad else null, onClick = {}) {
-        Eyebrow(label)
-        Spacer(Modifier.height(8.dp))
-        Metric(value ?: "--", if (value != null) unit else "")
+    LuxCard(modifier, accent = if (warn) Bad.copy(alpha = 0.7f) else null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(label, modifier = Modifier.weight(1f))
+            if (warn) Dot(Bad, 6.dp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Metric(value ?: "--", if (value != null) unit else "", color = if (warn) Bad else Ink)
     }
 }
