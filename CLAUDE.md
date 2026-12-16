@@ -9,7 +9,7 @@ phone GPS for trips/parking, Gemini API for AI features. All data stays on the p
 - Requirements: JDK 17 and the Android SDK (platform 35). Android Studio provides both;
   otherwise set `ANDROID_HOME` (or `sdk.dir` in `local.properties`).
 - `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`
-- `./gradlew testDebugUnitTest` → JVM unit tests in `app/src/test` (OBD parsing, fuel/battery/health maths). ELM327 reply fixtures are in `obd/ElmReplies.kt`.
+- `./gradlew testDebugUnitTest` → JVM unit tests in `app/src/test` (OBD parsing, fuel/battery/health maths, GPS filter, stops, routes/GPX). ELM327 reply fixtures are in `obd/ElmReplies.kt`.
 - CI: `.github/workflows/build.yml` builds, runs an emulator smoke test, and publishes the APK as a GitHub Release.
 
 ## Run
@@ -26,10 +26,11 @@ phone GPS for trips/parking, Gemini API for AI features. All data stays on the p
 - `obd/` — ELM327 link (`ObdManager`), reply parsing (`ObdParser`), code meanings
 - `predict/` — `Math.kt` (fuel/battery maths), `HealthScore.kt`, `Predictors.kt` (anomaly detector, IVT health, crank capture); pure Kotlin where possible
 - `ai/` — Gemini REST client, prompts (`AiFeatures`), car-data context, media helpers
-- `location/` — trip foreground service, car-Bluetooth receiver (auto parking / auto trips)
+- `location/` — trip foreground service, car-Bluetooth receiver (auto parking / auto trips); pure Kotlin trip logic after
+  Traccar's: `TrackFilter` (GPS clean-up), `TripSegmenter` (stops, which trips to keep), `Route.kt` (route thinning, storage, GPX)
 - `reminders/` — `ReminderWorker` (daily due-soon/overdue notifications); `Notify.kt` at the package root
 - `ui/` — `Theme.kt` (Obsidian & Ice palette, Michroma + Inter, LuxCard/Pill/Reveal), `Widgets.kt`, one file per screen (tab 3 "Service" is `RemindersScreen.kt`)
-- `data/Store.kt` — all persistence; `data/DemoData.kt` — sample data
+- `data/Store.kt` — all persistence (trip routes are files in `files/routes/<trip id>.csv`); `data/DemoData.kt` — sample data
 
 ## Conventions
 

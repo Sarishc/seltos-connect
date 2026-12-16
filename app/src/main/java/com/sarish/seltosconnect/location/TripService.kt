@@ -50,12 +50,14 @@ data class TripLive(
     val idleSec: Int = 0,
     val overRevSec: Int = 0,
     val potholes: Int = 0,
+    val stops: Int = 0,
 )
 
 /**
  * Records a drive with the phone's GPS (and the OBD dongle when connected):
- * distance, harsh driving events, idling, over-revving, fuel used and potholes.
- * At the end it saves the trip and the parking spot.
+ * distance, route, stops, harsh driving events, idling, over-revving, fuel used and potholes.
+ * GPS goes through [TrackFilter] first, and [TripSegmenter] decides stops and whether the drive
+ * is worth saving. At the end it saves the trip, its route and the parking spot.
  */
 class TripService : Service(), LocationListener, SensorEventListener {
 
@@ -67,6 +69,10 @@ class TripService : Service(), LocationListener, SensorEventListener {
     private var scope: CoroutineScope? = null
     private var fuelAtStart: Double? = null
     private var lastPothole = 0L
+    private var filter = TrackFilter()
+    private var segmenter = TripSegmenter()
+    private var route = RouteRecorder()
+    private var distanceM = 0.0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -88,6 +94,8 @@ class TripService : Service(), LocationListener, SensorEventListener {
             return START_NOT_STICKY
         }
         _live.value = TripLive(running = true, start = System.currentTimeMillis())
+        last = null; fuelAtStart = null; distanceM = 0.0
+        filter = TrackFilter(); segmenter = TripSegmenter(); route = RouteRecorder()
         startGps()
         startSensors()
         startTicker()
@@ -146,21 +154,30 @@ class TripService : Service(), LocationListener, SensorEventListener {
                 if (speed != null && speed < 2 && (!obdFresh || (live.rpm ?: 0) > 300)) t = t.copy(idleSec = t.idleSec + 1)
                 if (obdFresh && (live.rpm ?: 0) > OVER_REV_RPM) t = t.copy(overRevSec = t.overRevSec + 1)
                 prevSpeed = speed
-                _live.value = t
+                val engineOn = if (obdFresh) live.rpm?.let { it > 0 } else null
+                val autoEnd = segmenter.update(now, speed, engineOn, last?.latitude, last?.longitude)
+                _live.value = t.copy(stops = segmenter.stopsSoFar.size)
+                if (autoEnd) {   // stood still for an hour: the drive is over even if Bluetooth isn't
+                    finishTrip()
+                    return@launch
+                }
             }
         }
     }
 
     override fun onLocationChanged(loc: Location) {
         if (loc.hasSpeed()) { gpsSpeedKmh = loc.speed * 3.6; gpsSpeedAt = System.currentTimeMillis() }
-        if (loc.hasAccuracy() && loc.accuracy > 30f) return
-        val prev = last
-        var t = _live.value
-        if (prev != null) {
-            val d = prev.distanceTo(loc)
-            if (d > 8f) t = t.copy(km = t.km + d / 1000.0)   // ignore GPS jitter while stopped
-        }
-        if (loc.hasSpeed()) t = t.copy(maxKmh = maxOf(t.maxKmh, loc.speed * 3.6))
+        val fix = Fix(
+            time = loc.time, lat = loc.latitude, lon = loc.longitude,
+            accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
+            speedKmh = if (loc.hasSpeed()) loc.speed * 3.6 else null,
+        )
+        val r = filter.offer(fix)
+        if (r !is TrackFilter.Result.Accepted) return   // bad fix: inaccurate, duplicate or a jump
+        distanceM += r.addedM
+        route.add(RoutePoint(fix.time, fix.lat, fix.lon, fix.speedKmh))
+        var t = _live.value.copy(km = distanceM / 1000.0)
+        fix.speedKmh?.let { t = t.copy(maxKmh = maxOf(t.maxKmh, it)) }
         _live.value = t
         last = loc
         getSystemService(NotificationManager::class.java)
@@ -186,15 +203,19 @@ class TripService : Service(), LocationListener, SensorEventListener {
     private fun finishTrip() {
         val t = _live.value
         stopListening()
-        if (t.running && t.km > 0.05) {
+        val now = System.currentTimeMillis()
+        val outcome = segmenter.finish(now, distanceM)
+        if (t.running && outcome.keep && t.km > 0.05) {
             val litres = fuelAtStart?.let { App.obd.fuelUsedL - it }?.takeIf { it > 0.01 }
             Store.addTrip(
                 this,
                 Trip(
-                    id = System.currentTimeMillis(), start = t.start, end = System.currentTimeMillis(),
+                    id = now, start = t.start, end = outcome.end,
                     km = t.km, maxKmh = t.maxKmh, harshAccel = t.harshAccel, harshBrake = t.harshBrake,
                     idleMin = t.idleSec / 60.0, overRevSec = t.overRevSec, obdLitres = litres, potholes = t.potholes,
-                )
+                    stops = outcome.stops,
+                ),
+                route.points(outcome.end),
             )
         }
         last?.let { Store.saveParking(this, Parking(it.latitude, it.longitude, it.accuracy, System.currentTimeMillis())) }
