@@ -423,8 +423,10 @@ fun StudioCar(modifier: Modifier = Modifier) {
         val cx = left + w / 2
 
         // a spotlight falling from above, and a warm backdrop light so black paint reads against the dark page
-        drawRect(Brush.verticalGradient(listOf(Bloom.copy(alpha = 0.10f * e), Color.Transparent), startY = 0f, endY = floorY),
-            topLeft = Offset(cx - w * 0.22f, 0f), size = Size(w * 0.44f, floorY))
+        withTransform({ scale(0.45f, 1f, pivot = Offset(cx, 0f)) }) {
+            drawCircle(Brush.radialGradient(listOf(Bloom.copy(alpha = 0.10f * e), Bloom.copy(alpha = 0.03f * e), Color.Transparent),
+                center = Offset(cx, top * 0.4f), radius = floorY), floorY, Offset(cx, top * 0.4f))
+        }
         drawOval(Brush.radialGradient(listOf(Bloom.copy(alpha = 0.22f * e), Bloom.copy(alpha = 0.06f * e), Color.Transparent), center = Offset(cx, top + h * 0.6f), radius = w * 0.66f),
             topLeft = Offset(cx - w * 0.72f, top - h * 0.35f), size = Size(w * 1.44f, h * 1.6f))
         // light pool on the floor
