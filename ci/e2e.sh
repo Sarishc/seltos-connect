@@ -186,8 +186,10 @@ done
 # AI settings: change the daily limit and save (checked again after the restart)
 if tap "^Settings"; then
   tap "^60$" && retype "77"
-  tap "^Save settings$" && pass "AI settings saved"
-  back
+  back   # hide the keyboard so it doesn't cover the Save button
+  tap "^Save settings$" && expect "^Saved$" 3 "AI settings saved (toast)"
+  sleep 2
+  dump && grep -q 'AI SETTINGS' $OUT/ui.xml && back
 fi
 
 # AI photo flows, using a screenshot placed in the gallery as the "photo"

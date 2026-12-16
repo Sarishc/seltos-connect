@@ -380,13 +380,13 @@ fun Pill(
             .clickable(
                 interactionSource = src, indication = ripple(color = if (primary) Bg else Ice), enabled = enabled, role = Role.Button,
             ) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
             Text(
-                text.uppercase(), fontSize = 11.sp, letterSpacing = 1.9.sp, textAlign = TextAlign.Center,
+                text.uppercase(), fontSize = 11.sp, letterSpacing = 1.5.sp, textAlign = TextAlign.Center,
                 fontWeight = FontWeight(if (primary) 600 else 500), color = ink,
             )
         }
