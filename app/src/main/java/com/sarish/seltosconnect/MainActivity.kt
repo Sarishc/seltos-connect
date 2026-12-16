@@ -103,7 +103,9 @@ class MainActivity : ComponentActivity() {
 
         val startTab = intent.getIntExtra("tab", 0)
         if (intent.getBooleanExtra("demo", false)) com.sarish.seltosconnect.data.DemoData.seedIfEmpty(this)
-        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) testHooks()
+        // Test-only builds (gradle -PtestHooks=true, used by the emulator test) take test extras; the
+        // APKs CI publishes are built without it, so other apps can't drive these hooks.
+        if (BuildConfig.TEST_HOOKS && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) testHooks()
 
         setContent {
             SeltosTheme {
@@ -142,7 +144,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Debug builds only, for emulator tests (see ci/e2e.sh). Extras:
+     * Test builds only (BuildConfig.TEST_HOOKS, see ci/e2e.sh). Extras:
      * `--ez obd_sim true` links the simulated ELM327; `--es ai_base URL` and `--es ai_key KEY`
      * point the AI features at a mock Gemini server. Never use a real key here in CI.
      * `--es obd_replay FILE [--es obd_replay_speed 1]` makes the simulator replay a recorded drive
@@ -150,7 +152,10 @@ class MainActivity : ComponentActivity() {
      */
     private fun testHooks() {
         // "google" = the real endpoint (an empty extra gets lost on the adb command line)
-        intent.getStringExtra("ai_base")?.let { com.sarish.seltosconnect.data.Store.setStr(this, "ai_base", if (it == "google") "" else it) }
+        intent.getStringExtra("ai_base")?.let {
+            val v = if (it == "google") "" else it
+            if (v.isEmpty() || com.sarish.seltosconnect.ai.GeminiClient.isLocalAddress(v)) com.sarish.seltosconnect.data.Store.setStr(this, "ai_base", v)
+        }
         intent.getStringExtra("ai_key")?.let { com.sarish.seltosconnect.data.Store.setStr(this, "ai_key", it) }
         val replay = intent.getStringExtra("obd_replay")
         if (replay != null) {

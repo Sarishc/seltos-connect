@@ -23,6 +23,9 @@ android {
         // CI run number, so each GitHub build counts as a newer version.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
+        // Emulator-test hooks (simulated dongle, mock AI server, ...). Only `gradle -PtestHooks=true`
+        // turns them on; the APKs CI publishes are built without it.
+        buildConfigField("boolean", "TEST_HOOKS", (findProperty("testHooks") == "true").toString())
     }
 
     signingConfigs {
@@ -54,6 +57,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

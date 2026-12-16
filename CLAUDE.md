@@ -20,6 +20,10 @@ phone GPS for trips/parking, Gemini API for AI features. All data stays on the p
   (`tab`: 0 Live, 1 Health, 2 My car, 3 Service, 4 AI)
 - Smoke test with screenshots: `bash ci/smoke.sh` (needs a running emulator and a built APK). Exits non-zero, failing CI,
   if the install fails, the app crashes/ANRs, or it isn't running after a tab opens; reasons in `shots/failures.txt`
+- End-to-end test: `bash ci/e2e.sh` needs a test build, `gradle assembleDebug -PtestHooks=true`. Only test builds accept the test
+  extras (`obd_sim`, `obd_replay`, `ai_base`, `ai_key`, `run_reminders`), and `ai_base` must point at this device (127.0.0.1,
+  localhost, 10.0.2.2). The APKs CI publishes are built without the flag. Real-Gemini checks (with the `GEMINI_API_KEY`
+  secret) log OK/WARN and don't fail the run.
 
 ## Code map
 

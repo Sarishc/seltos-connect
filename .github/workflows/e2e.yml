@@ -27,8 +27,8 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle assembleDebug --console=plain --no-daemon
+      - name: Build test APK (debug, with the emulator-test hooks; never published)
+        run: gradle assembleDebug -PtestHooks=true --console=plain --no-daemon
 
       - name: Enable KVM
         run: |

@@ -74,10 +74,20 @@ object AiSettings {
 object GeminiClient {
     private const val GOOGLE = "https://generativelanguage.googleapis.com"
 
-    /** Debug builds may point at a local mock server (key "ai_base") for testing; release builds never do. */
+    /**
+     * Test builds (BuildConfig.TEST_HOOKS) may point at a mock server on the phone itself (key "ai_base");
+     * any other address is ignored, so the API key can only ever go to Google or to this device.
+     */
     private fun base(c: Context): String {
-        val debuggable = (c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        return Store.str(c, "ai_base").trim().trimEnd('/').takeIf { debuggable && it.isNotEmpty() } ?: GOOGLE
+        if (!com.sarish.seltosconnect.BuildConfig.TEST_HOOKS) return GOOGLE
+        return Store.str(c, "ai_base").trim().trimEnd('/').takeIf { isLocalAddress(it) } ?: GOOGLE
+    }
+
+    /** True for http(s) URLs whose host is this device (127.0.0.1 / localhost) or the emulator's host (10.0.2.2). */
+    fun isLocalAddress(url: String): Boolean {
+        val host = try { java.net.URI(url).host } catch (_: Exception) { null } ?: return false
+        val scheme = url.substringBefore("://").lowercase()
+        return (scheme == "http" || scheme == "https") && host in setOf("127.0.0.1", "localhost", "10.0.2.2")
     }
 
     suspend fun generate(
@@ -93,9 +103,15 @@ object GeminiClient {
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", JSONArray().also { arr -> turns.forEach { arr.put(turnJson(it)) } })
-        if (json) body.put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+        val gen = JSONObject()
+        if (json) gen.put("responseMimeType", "application/json")
+        // Gemini 3 and later think at "medium" by default, which makes answers slow (over a minute at busy
+        // times). Car questions don't need deep reasoning, so ask for the lowest level these models accept.
+        val model = AiSettings.model(c)
+        if (model.startsWith("gemini-3") || model.startsWith("gemini-4")) gen.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
+        if (gen.length() > 0) body.put("generationConfig", gen)
 
-        val url = "${base(c)}/v1beta/models/${AiSettings.model(c)}:generateContent"
+        val url = "${base(c)}/v1beta/models/$model:generateContent"
         val resp = JSONObject(post(url, key, body.toString()))
 
         resp.optJSONObject("promptFeedback")?.optString("blockReason")?.takeIf { it.isNotBlank() }?.let {
@@ -189,30 +205,36 @@ object GeminiClient {
     }
 
     /**
-     * Google answers 503 ("high demand") and other 5xx errors at busy times; those usually clear in
-     * seconds, so try twice more with a growing pause before showing the error. Runs on Dispatchers.IO.
+     * Google answers 503 ("high demand") and other 5xx errors at busy times, and sometimes doesn't answer
+     * at all. Both usually clear quickly, so a 5xx is tried twice more (after 3 s, then 8 s) and a request
+     * with no reply within 60 s is tried once more, before the error is shown. Runs on Dispatchers.IO.
      */
     private fun post(url: String, key: String, body: String): String {
         val waits = longArrayOf(3_000, 8_000)
         var attempt = 0
+        var timeouts = 0
         while (true) {
             try {
                 return postOnce(url, key, body)
             } catch (e: TransientError) {
-                if (attempt >= waits.size) throw AiException(e.message ?: "Gemini is busy. Try again in a minute.")
-                Thread.sleep(waits[attempt++])
+                if (e.timeout) {
+                    if (++timeouts > 1) throw AiException("Gemini didn't answer in time. It may be busy; try again in a minute.")
+                } else {
+                    if (attempt >= waits.size) throw AiException(e.message ?: "Gemini is busy. Try again in a minute.")
+                    Thread.sleep(waits[attempt++])
+                }
             }
         }
     }
 
-    private class TransientError(msg: String) : Exception(msg)
+    private class TransientError(msg: String, val timeout: Boolean = false) : Exception(msg)
 
     private fun postOnce(url: String, key: String, body: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.doOutput = true
         conn.connectTimeout = 20_000
-        conn.readTimeout = 120_000
+        conn.readTimeout = 60_000
         conn.setRequestProperty("Content-Type", "application/json")
         conn.setRequestProperty("x-goog-api-key", key)
         try {
@@ -221,6 +243,8 @@ object GeminiClient {
             if (code in 500..599) throw TransientError(errorText(conn))
             if (code !in 200..299) throw AiException(errorText(conn))
             return conn.inputStream.bufferedReader().readText()
+        } catch (e: java.net.SocketTimeoutException) {
+            throw TransientError("timeout", timeout = true)
         } catch (e: IOException) {
             throw AiException("Network error: ${e.message ?: "check your internet connection"}")
         } finally {
