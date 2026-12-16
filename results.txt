@@ -1,0 +1,77 @@
+== AI tab without an API key
+PASS  AI home asks for an API key when none is set
+PASS  Chat without a key shows a clear error, no crash
+PASS  Recorded drives copied to the phone for the simulated dongle
+== Live tab (simulated dongle replaying a real recorded drive)
+PASS  Simulated dongle links (status line says OBD linked)
+PASS  Live tiles show numbers, not '--' (numbers seen: ['1,312', '11', '55', '14.0', '7.6', '119', '27', '19'])
+PASS  Fuel efficiency falls back to MAP estimate (the recorded car has no MAF)
+PASS  Live coolant 55 is within what the real engine recorded then (38-61, drive second ~176)
+PASS  Live battery voltage 14 is within what the real engine recorded then (13.16-14.28, drive second ~176)
+PASS  Live engine load 30 is within what the real engine recorded then (19.39-77.08, drive second ~176)
+== Health tab
+PASS  Scan reads stored code P0301
+PASS  Scan reads stored code P0420
+PASS  Scan reads pending code P0171
+PASS  MIL shown as ON
+PASS  Explain with AI renders the (mock) Gemini JSON
+PASS  Clear asks for confirmation
+PASS  Codes cleared and rescanned
+== My car tab
+PASS  Journey AI coach shows the (mock) tip
+PASS  Manual fuel fill-up is saved and listed
+PASS  Trip recording starts (foreground service)
+PASS  App still running after a trip start/stop
+== Service tab
+PASS  New reminder is saved and listed
+PASS  Odometer update is saved and shown
+== AI tab (mock Gemini)
+PASS  Chat gets a (mock) Gemini answer
+PASS  AI pane 'Audit a service bill' opens
+PASS  AI pane 'Read a warning light' opens
+PASS  AI pane 'Scan a document' opens
+PASS  AI pane 'Check a noise' opens
+PASS  AI pane 'Settings' opens
+PASS  AI settings: Save tapped (checked after the restart)
+== AI photo tools with real photos (mock Gemini)
+PASS  Warning-light scan shows the (mock) result
+PASS  Document scan reads the (mock) fuel receipt
+PASS  Scanned receipt saved to the fuel log
+PASS  Bill audit flags the (mock) upsell
+PASS  Noise check: every situation chip is reachable (Over bumps)
+PASS  Noise check returns the (mock) diagnosis
+== Real recorded trip: emulator GPS follows the recorded track while the dongle replays its OBD data
+PASS  Trip distance grows while driving the recorded route (1.29 km after ~3 min)
+PASS  Journey saved after End trip
+PASS  Saved journey distance 3.9 km matches the recorded route (3.9 km)
+PASS  Journey fuel economy 7.6 km/l, from the recorded airflow (MAF) data
+PASS  Journey route is stored and shown on the map
+PASS  Export GPX opens the share sheet
+PASS  App alive after the recorded trip
+== After a force-stop and relaunch (data persistence)
+PASS  Odometer survives a restart (9,100 typed in, plus the recorded trip)
+PASS  Reminder survives a restart
+PASS  Manual fuel entry survives a restart
+PASS  Fuel entry from the scanned receipt survives a restart
+PASS  Journey AI coach tip survives a restart
+PASS  AI chat history survives a restart
+PASS  AI settings (daily limit) survive a restart
+PASS  API key field still present
+INFO  saved keys: ai_base, ai_calls, ai_calls_day, ai_cap, ai_chat, ai_model, alerts, baselines, car_engine, car_gearbox, cranks, fuel, ivt_flares, ivt_km, ivt_pid_byte, ivt_pid_cmd, ivt_pid_header, ivt_pid_offset, ivt_pid_scale, ivt_temp_limit, obd_replay, obd_replay_speed, odo_base, odo_time, parking, reminders, trips
+== Reminder notifications
+PASS  Reminder check posts notifications for overdue / due-soon items (2)
+== Real Gemini (GEMINI_API_KEY secret is set)
+WARN  Real Gemini chat answers about the car: no answer on screen (0 chars)
+WARN  Real Gemini reads the warning lights in the real dashboard photo: Google returned an error: Gemini didn't answer in time. It may be busy; try again in a minute.
+WARN  Real Gemini reads the real petrol receipt: Google returned an error: Gemini error 503: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+WARN  Real Gemini audits the real parts invoice: Google returned an error: Gemini rate limit or quota reached. Try again in a minute.
+PASS  API key appears nowhere in the published test output
+PASS  App process alive at the end
+INFO  mock Gemini got 7 request(s)
+PASS  every AI request carried the API key header
+PASS  AI requests include the car-data context
+PASS  Warning-light scan: the real 710x532 photo reached the AI as image/jpeg [710, 532] (41 KB)
+PASS  Document scan (petrol receipt): the real 831x1331 photo reached the AI as image/jpeg [831, 1331] (107 KB)
+PASS  Bill audit (motor-parts invoice): the real 463x797 photo reached the AI as image/jpeg [463, 797] (59 KB)
+PASS  Noise check sent an audio recording (audio/aac, 79 KB; the CI emulator's microphone is silent)
+INFO  car data sent with the last chat is in ai_car_data_sample.txt

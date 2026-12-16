@@ -1,0 +1,4 @@
+CHAT: 
+LIGHTS: Gemini didn't answer in time. It may be busy; try again in a minute.
+DOC: Gemini error 503: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+AUDIT: Gemini rate limit or quota reached. Try again in a minute.
