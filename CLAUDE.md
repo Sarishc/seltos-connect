@@ -1,0 +1,35 @@
+# Seltos Connect
+
+Native Android app (Kotlin + Jetpack Compose) — a Kia Connect–style companion for a Kia Seltos HTK(O)
+(1.5 petrol, IVT) that has no factory telematics. OBD-II over an ELM327 **Bluetooth Classic (SPP)** dongle,
+phone GPS for trips/parking, Gemini API for AI features. All data stays on the phone (SharedPreferences + JSON).
+
+## Build
+
+- Requirements: JDK 17 and the Android SDK (platform 35). Android Studio provides both;
+  otherwise set `ANDROID_HOME` (or `sdk.dir` in `local.properties`).
+- `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`
+- CI: `.github/workflows/build.yml` builds, runs an emulator smoke test, and publishes the APK as a GitHub Release.
+
+## Run
+
+- Phone: `adb install -r app/build/outputs/apk/debug/app-debug.apk`
+- Emulator: start an AVD (API 34), then the same `adb install`.
+- With sample data (empty install only): `adb shell am start -n com.sarish.seltosconnect/.MainActivity --ez demo true --ei tab 0`
+  (`tab`: 0 Live, 1 Health, 2 My car, 3 Service, 4 AI)
+- Smoke test with screenshots: `bash ci/smoke.sh` (needs a running emulator and a built APK)
+
+## Code map
+
+- `obd/` — ELM327 link (`ObdManager`), reply parsing (`ObdParser`), code meanings
+- `predict/` — fuel/battery maths, health score, anomaly detector, IVT health, crank capture (pure Kotlin where possible)
+- `ai/` — Gemini REST client, prompts (`AiFeatures`), car-data context, media helpers
+- `location/` — trip foreground service, car-Bluetooth receiver (auto parking / auto trips)
+- `ui/` — `Theme.kt` (Obsidian & Ice palette, Michroma + Inter, LuxCard/Pill/Reveal), `Widgets.kt`, one file per screen
+- `data/Store.kt` — all persistence; `data/DemoData.kt` — sample data
+
+## Conventions
+
+- Keep the palette and components in `ui/Theme.kt`; screens shouldn't hard-code colours.
+- Nothing can be verified against a real car without the dongle: say so rather than assuming readings.
+- Fonts in `res/font/` are SIL OFL (licences in `licenses/`).
