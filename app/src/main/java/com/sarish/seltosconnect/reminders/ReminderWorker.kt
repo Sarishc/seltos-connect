@@ -69,8 +69,8 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             if (r.dueKm != null) {
                 parts += if (odo != null) {
                     val left = r.dueKm - odo
-                    if (left <= 0) "${-left} km over" else "in $left km"
-                } else "at ${r.dueKm} km"
+                    if (left <= 0) "%,d km over".format(-left) else "in %,d km".format(left)
+                } else "at %,d km".format(r.dueKm)
             }
             return parts.joinToString(" · ").ifEmpty { "No due date set" }
         }

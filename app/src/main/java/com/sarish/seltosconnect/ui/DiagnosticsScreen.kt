@@ -138,8 +138,9 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Dot(Warn); Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("${a.label.replaceFirstChar { it.uppercase() }}: %.1f".format(a.value), color = Ink, fontSize = 13.sp)
-                                    Text("${DateUtils.getRelativeTimeSpanString(a.time)} · normal %.1f–%.1f".format(a.expectedLow, a.expectedHigh),
+                                    val f = if (a.value >= 100) "%,.0f" else "%.1f"
+                                    Text("${a.label.replaceFirstChar { it.uppercase() }}: ${f.format(a.value)}", color = Ink, fontSize = 13.sp)
+                                    Text("${DateUtils.getRelativeTimeSpanString(a.time)} · normal ${f.format(a.expectedLow)}–${f.format(a.expectedHigh)}",
                                         color = Ink2, fontSize = 12.sp)
                                 }
                             }
