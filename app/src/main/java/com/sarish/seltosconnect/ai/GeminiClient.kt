@@ -188,7 +188,26 @@ object GeminiClient {
         return JSONObject().put("role", t.role).put("parts", parts)
     }
 
+    /**
+     * Google answers 503 ("high demand") and other 5xx errors at busy times; those usually clear in
+     * seconds, so try twice more with a growing pause before showing the error. Runs on Dispatchers.IO.
+     */
     private fun post(url: String, key: String, body: String): String {
+        val waits = longArrayOf(3_000, 8_000)
+        var attempt = 0
+        while (true) {
+            try {
+                return postOnce(url, key, body)
+            } catch (e: TransientError) {
+                if (attempt >= waits.size) throw AiException(e.message ?: "Gemini is busy. Try again in a minute.")
+                Thread.sleep(waits[attempt++])
+            }
+        }
+    }
+
+    private class TransientError(msg: String) : Exception(msg)
+
+    private fun postOnce(url: String, key: String, body: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.doOutput = true
@@ -198,7 +217,9 @@ object GeminiClient {
         conn.setRequestProperty("x-goog-api-key", key)
         try {
             conn.outputStream.use { it.write(body.toByteArray()) }
-            if (conn.responseCode !in 200..299) throw AiException(errorText(conn))
+            val code = conn.responseCode
+            if (code in 500..599) throw TransientError(errorText(conn))
+            if (code !in 200..299) throw AiException(errorText(conn))
             return conn.inputStream.bufferedReader().readText()
         } catch (e: IOException) {
             throw AiException("Network error: ${e.message ?: "check your internet connection"}")

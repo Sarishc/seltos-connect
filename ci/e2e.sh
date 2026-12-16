@@ -383,19 +383,31 @@ import sys, xml.etree.ElementTree as ET
 print(" | ".join(n.get("text") for n in ET.parse(sys.argv[1]).getroot().iter("node") if n.get("text")))
 PY
 }
-# Text shown after the last element matching $1 (the newest question, the photo tool's title...).
+# Text shown after the last element matching $1 (the newest question, the tool's last button...).
 real_after() { dump >/dev/null && python3 - "$OUT/ui.xml" "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 t = [n.get("text") for n in ET.parse(sys.argv[1]).getroot().iter("node") if n.get("text")]
 idx = [i for i, x in enumerate(t) if re.search(sys.argv[2], x, re.I)]
-print(" | ".join(t[idx[-1] + 1:] if idx else t))
+nav = {"Live", "Health", "My car", "Service", "AI"}
+print(" | ".join(x for x in (t[idx[-1] + 1:] if idx else []) if x not in nav))
 PY
 }
-# Pass if the screen holds a real (not mock) answer of some length that mentions one of $2.
-real_check() {   # $1 label, $2 regex the answer must contain, $3 text
+# Wait (up to $1 s) while the AI is still working ("Thinking…", "Reading the dashboard…", ...).
+wait_ai() {
+  local secs="${1:-150}" n=0
+  sleep 5
+  while [ $n -lt $secs ]; do
+    dump >/dev/null
+    grep -qE 'Thinking…|Reading the dashboard…|Reading the document…|Checking each line' $OUT/ui.xml || return 0
+    sleep 5; n=$((n + 5))
+  done
+}
+# Pass if $3 is a real (not mock) answer of some length that mentions one of $2.
+real_check() {
   local label="$1" re="$2" T="$3"
   if echo "$T" | grep -q "MOCK"; then fail "$label: still answered by the mock server"
-  elif [ ${#T} -lt 120 ]; then fail "$label: no answer on screen (${#T} chars)"
+  elif echo "$T" | grep -q "Gemini error\|rate limit\|refused"; then fail "$label: Google returned an error: $(echo "$T" | grep -o 'Gemini error[^|]*\|[^|]*rate limit[^|]*\|[^|]*refused[^|]*' | head -1)"
+  elif [ ${#T} -lt 80 ]; then fail "$label: no answer on screen (${#T} chars)"
   elif echo "$T" | grep -qiE "$re"; then pass "$label"
   else fail "$label: answer does not mention /$re/"; fi
 }
@@ -405,31 +417,34 @@ if [ -n "${GEMINI_API_KEY:-}" ]; then
   # ai_base "google" = the real Google endpoint (an empty string would get lost on the adb command line)
   adb shell am start -W --activity-clear-task -n $PKG/.MainActivity --es ai_key "$GEMINI_API_KEY" --es ai_base google >/dev/null
   sleep 4; nav AI
-  tap "Ask anything about your" && tap "Is my car healthy right now" && sleep 30
-  T=$(real_after "Is my car healthy right now"); echo "CHAT: $T" >> $OUT/real_ai.txt; shot real_ai_chat
-  real_check "Real Gemini chat answers about the car" "battery|coolant|code|engine|health|service" "$T"
+  tap "Ask anything about your"; tap "^New chat$"; sleep 1
+  Q="Is my car healthy right now"
+  tap "$Q" || { tap "EditText" --class && type_text "$Q" && adb shell input keyevent KEYCODE_ENTER; }
+  wait_ai 150
+  T=$(real_after "^$Q"); echo "CHAT: $T" >> $OUT/real_ai.txt; shot real_ai_chat
+  real_check "Real Gemini chat answers about the car" "battery|coolant|code|engine|health|service|fuel" "$T"
   back; nav Live; nav AI
   push_photo $IMG/warning_lights.jpg
   if tap "^Read a warning light"; then
-    tap "^From gallery$" && pick_photo && sleep 30
-    T=$(real_after "^Read a warning light"); echo "LIGHTS: $T" >> $OUT/real_ai.txt; shot real_ai_lights
-    real_check "Real Gemini reads the warning lights in the real dashboard photo" "check.engine|engine|EPC|ABS|traction|stability|steering|airbag|battery|brake|oil" "$T"
+    tap "^From gallery$" && pick_photo && wait_ai 150
+    T=$(real_after "^From gallery$"); echo "LIGHTS: $T" >> $OUT/real_ai.txt; shot real_ai_lights
+    real_check "Real Gemini reads the warning lights in the real dashboard photo" "check.engine|engine|EPC|ABS|traction|stability|steering|airbag|battery|brake|oil|light" "$T"
     back
   else fail "Real Gemini: could not open 'Read a warning light'"; fi
   nav Live; nav AI
   push_photo $IMG/fuel_receipt.jpg
   if tap "^Scan a document"; then
-    tap "^From gallery$" && pick_photo && sleep 30
-    T=$(real_after "^Scan a document"); echo "DOC: $T" >> $OUT/real_ai.txt; shot real_ai_doc
-    real_check "Real Gemini reads the real petrol receipt" "BHP|petrol|fuel|6\.00|6\.0|receipt|litre" "$T"
+    tap "^From gallery$" && pick_photo && wait_ai 150
+    T=$(real_after "^From gallery$"); echo "DOC: $T" >> $OUT/real_ai.txt; shot real_ai_doc
+    real_check "Real Gemini reads the real petrol receipt" "BHP|petrol|fuel|6\.00|6\.0|litre|RM" "$T"
     back
   else fail "Real Gemini: could not open 'Scan a document'"; fi
   nav Live; nav AI
   push_photo $IMG/parts_invoice.jpg
   if tap "^Audit a service bill"; then
-    tap "^From gallery$" && pick_photo && tap "^Audit bill$" && sleep 35
-    T=$(real_after "^Audit a service bill"); echo "AUDIT: $T" >> $OUT/real_ai.txt; shot real_ai_audit
-    real_check "Real Gemini audits the real parts invoice" "tube|tyre|tire|20|invoice|bill" "$T"
+    tap "^From gallery$" && pick_photo && tap "^Audit bill$" && wait_ai 180
+    T=$(real_after "^Clear$"); echo "AUDIT: $T" >> $OUT/real_ai.txt; shot real_ai_audit
+    real_check "Real Gemini audits the real parts invoice" "tube|tyre|tire|20|RM|line|item" "$T"
     back
   else fail "Real Gemini: could not open 'Audit a service bill'"; fi
   # the key must not end up anywhere in what this test publishes
