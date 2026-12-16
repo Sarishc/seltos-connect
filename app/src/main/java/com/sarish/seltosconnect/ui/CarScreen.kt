@@ -112,7 +112,7 @@ fun CarScreen(modifier: Modifier) {
         // ---- Parking ----
         Reveal(1) {
             LuxCard(padding = 0.dp) {
-                MiniMap(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)))
+                MiniMap(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)))
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" } ?: "No spot saved yet", color = Ink, fontSize = 14.sp)

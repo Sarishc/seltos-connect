@@ -81,6 +81,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -254,7 +255,9 @@ fun Eyebrow(text: String, color: Color = Ink2, modifier: Modifier = Modifier) {
 /** Tracked small capitals: the label over a title, gauge or panel. */
 @Composable
 fun Caps(text: String, color: Color = Ink3, modifier: Modifier = Modifier, size: TextUnit = 10.5.sp) {
-    Text(text.uppercase(), modifier = modifier, color = color, fontSize = size, letterSpacing = (size.value * 0.2f).sp, fontWeight = FontWeight(500), maxLines = 1)
+    // drawn in capitals, but read (by screen readers and UI tests) in the words' own case
+    Text(text.uppercase(), modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }, color = color, fontSize = size,
+        letterSpacing = (size.value * 0.2f).sp, fontWeight = FontWeight(500), maxLines = 1)
 }
 
 /** Large, light, airy heading. */
@@ -574,10 +577,15 @@ fun Pill(
             .defaultMinSize(minHeight = 50.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .drawBehind {
-                if (primary && enabled) drawRoundRect(Brush.verticalGradient(listOf(Color.Transparent, Ice.copy(alpha = if (hot) 0.5f else 0.32f)),
-                    startY = size.height * 0.3f, endY = size.height + 14.dp.toPx()),
-                    topLeft = Offset(10.dp.toPx(), 8.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width - 20.dp.toPx(), size.height + 4.dp.toPx()),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
+                // a soft gold glow pooled under the button
+                if (primary && enabled) {
+                    val glowH = size.height * 0.9f
+                    withTransform({ scale(1f, glowH / size.width, pivot = Offset(size.width / 2, size.height * 0.75f)) }) {
+                        drawCircle(Brush.radialGradient(listOf(Ice.copy(alpha = if (hot) 0.32f else 0.2f), Color.Transparent),
+                            center = Offset(size.width / 2, size.height * 0.75f), radius = size.width * 0.5f),
+                            radius = size.width * 0.5f, center = Offset(size.width / 2, size.height * 0.75f))
+                    }
+                }
             }
             .clip(shape)
             .then(
