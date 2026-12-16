@@ -14,7 +14,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.DeviceThermostat
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Route
@@ -105,16 +110,54 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
             }
         }
 
-        // ---- Quick controls: round glass buttons ----
+        // ---- Vehicle status strip, like a connected-car app's status row (only what OBD can really read) ----
+        Reveal(3) {
+            val alerts = remember(changes) { Store.alerts(ctx).size }
+            LuxCard(Modifier.padding(top = 14.dp), padding = 14.dp) {
+                Row(Modifier.fillMaxWidth()) {
+                    StatusCell(Icons.Outlined.PowerSettingsNew, "Engine",
+                        when { !connected -> "--"; (live.rpm ?: 0) > 0 -> "Running"; else -> "Off" },
+                        if (connected && (live.rpm ?: 0) > 0) Good else Ink, Modifier.weight(1f))
+                    StatusCell(Icons.Outlined.BatteryChargingFull, "Battery",
+                        live.batteryV?.let { "%.1f V".format(it) } ?: "--",
+                        live.batteryV?.let { if (it < 12.0) Bad else Ink } ?: Ink, Modifier.weight(1f))
+                    StatusCell(Icons.Outlined.DeviceThermostat, "Coolant",
+                        live.coolantC?.let { "$it°C" } ?: "--",
+                        if ((live.coolantC ?: 0) >= 105) Bad else Ink, Modifier.weight(1f))
+                    StatusCell(Icons.Outlined.ReportProblem, "Alerts",
+                        if (alerts == 0) "None" else "$alerts", if (alerts == 0) Good else Warn, Modifier.weight(1f))
+                }
+            }
+        }
+
+        // ---- Controls: round glass buttons ----
         Reveal(3) {
             Column {
-                SectionHeader("Quick controls")
+                SectionHeader("Controls")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     QuickAction(Icons.Outlined.MonitorHeart, "Scan") { goTo(1) }
                     QuickAction(Icons.Outlined.NearMe, "Find car") { goTo(2) }
                     QuickAction(Icons.Outlined.Route, "Journeys") { goTo(2) }
                     QuickAction(Icons.Outlined.Build, "Servicing") { goTo(3) }
                     QuickAction(Icons.Outlined.AutoAwesome, "Ask AI") { goTo(4) }
+                }
+            }
+        }
+
+        // ---- Vehicle management menu ----
+        Reveal(4) {
+            Column {
+                SectionHeader("Vehicle management")
+                LuxCard(padding = 8.dp) {
+                    MenuRow(Icons.Outlined.MonitorHeart, "Vehicle diagnostics", "Health score, fault codes, systems") { goTo(1) }
+                    Hairline()
+                    MenuRow(Icons.Outlined.Route, "Driving info", "Journeys, efficiency and AI coaching") { goTo(2) }
+                    Hairline()
+                    MenuRow(Icons.Outlined.LocationOn, "Find my car",
+                        parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" } ?: "Save where you parked") { goTo(2) }
+                    Hairline()
+                    MenuRow(Icons.Outlined.Build, "Maintenance",
+                        nextKm?.let { "Next service in ${"%,d".format(it)} km" } ?: "Service, insurance and PUC") { goTo(3) }
                 }
             }
         }

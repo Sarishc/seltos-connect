@@ -381,6 +381,44 @@ fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = Modifier,
 }
 
 /**
+ * One row of a settings-style menu: icon badge, title, a short live subtitle and a chevron.
+ * The whole row is the touch target, with ripple, a hover tint and a small nudge of the chevron.
+ */
+@Composable
+fun MenuRow(icon: ImageVector, title: String, subtitle: String, tint: Color = Ice, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val pressed by src.collectIsPressedAsState()
+    val nudge by animateFloatAsState(if (hovered || pressed) 4f else 0f, Motion.press(), label = "chevron")
+    val bg by animateColorAsState(if (hovered) Card else Color.Transparent, Motion.glide(), label = "rowBg")
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg)
+            .clickable(interactionSource = src, indication = ripple(color = Ice), role = Role.Button) { onClick() }
+            .padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(icon, tint, 38.dp)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight(500))
+            Text(subtitle, color = Ink2, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Ink3,
+            modifier = Modifier.graphicsLayer { translationX = nudge * density }.size(20.dp))
+    }
+}
+
+/** One cell of the vehicle status strip: line icon, small label and a value tinted by its state. */
+@Composable
+fun StatusCell(icon: ImageVector, label: String, value: String, color: Color = Ink, modifier: Modifier = Modifier) {
+    Column(modifier.padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = null, tint = if (color == Ink) Ink2 else color, modifier = Modifier.size(20.dp))
+        Text(value, color = color, fontSize = 13.sp, fontWeight = FontWeight(500), modifier = Modifier.padding(top = 8.dp),
+            style = TextStyle(fontFeatureSettings = TABULAR))
+        Text(label, color = Ink3, fontSize = 10.sp, letterSpacing = 0.3.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/**
  * Text whose characters roll vertically when they change, like a mechanical odometer.
  * Screen readers and UI tests still see the whole string as one piece of text.
  */
