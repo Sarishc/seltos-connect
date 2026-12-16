@@ -26,6 +26,32 @@ fuel log with real km/l and ₹/km, pothole logging with GeoJSON export, auto-re
 Every push builds an APK on GitHub Actions. Open the repo's **Actions** tab → latest **Build APK** run →
 download **seltos-connect-debug-apk**, unzip, and open the `.apk` on your phone (allow "install unknown apps").
 
+### One signing key, so updates keep your data
+
+Android only installs an update over the app if both are signed with the same key. CI signs every APK with one
+fixed keystore kept in the repo's secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `SIGNING_KEYSTORE_BASE64` | the keystore file, base64-encoded |
+| `SIGNING_STORE_PASSWORD` | the keystore password |
+| `SIGNING_KEY_ALIAS` | the key's alias (e.g. `seltos`) |
+| `SIGNING_KEY_PASSWORD` | the key's password (same as the store password for PKCS12) |
+
+Make the keystore once, on your own computer (`keytool` ships with any JDK / Android Studio):
+
+```
+keytool -genkeypair -keystore seltos-connect.jks -storetype PKCS12 -alias seltos \
+  -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Seltos Connect"
+base64 -i seltos-connect.jks | pbcopy                                       # macOS
+base64 -w0 seltos-connect.jks                                               # Linux
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("seltos-connect.jks"))    # Windows PowerShell
+```
+
+Keep a backup of the `.jks` and its password outside the repo; never commit it. If it is lost, the next build
+won't install over the old one. Without the secrets, CI still builds but warns and signs with a throwaway key.
+Each CI build's `versionCode` is its run number.
+
 ## Build & install (Android Studio)
 
 1. Install Android Studio (Ladybug or newer).
