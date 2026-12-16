@@ -91,6 +91,16 @@ class ObdManager(private val context: Context) {
         _message.value = "Connecting to dongle…"
         scope.launch {
             try {
+                if (address == FakeElm327.ADDRESS && isDebuggable()) {
+                    val sim = FakeElm327()
+                    input = sim.input; output = sim.output
+                    _message.value = "Initialising simulated adapter…"
+                    init()
+                    _status.value = ObdStatus.CONNECTED
+                    _message.value = "Connected (simulator)"
+                    startPolling()
+                    return@launch
+                }
                 val adapter = context.getSystemService(BluetoothManager::class.java).adapter
                     ?: throw IOException("This phone has no Bluetooth")
                 val device = adapter.getRemoteDevice(address)
@@ -309,6 +319,9 @@ class ObdManager(private val context: Context) {
             sb.toString().replace("SEARCHING...", "").trim()
         }
     }
+
+    private fun isDebuggable() =
+        (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     private fun closeQuietly() {
         try { input?.close() } catch (_: Exception) { }

@@ -72,7 +72,13 @@ object AiSettings {
  * No SDK needed; the JSON is built with org.json.
  */
 object GeminiClient {
-    private const val BASE = "https://generativelanguage.googleapis.com"
+    private const val GOOGLE = "https://generativelanguage.googleapis.com"
+
+    /** Debug builds may point at a local mock server (key "ai_base") for testing; release builds never do. */
+    private fun base(c: Context): String {
+        val debuggable = (c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        return Store.str(c, "ai_base").trim().trimEnd('/').takeIf { debuggable && it.isNotEmpty() } ?: GOOGLE
+    }
 
     suspend fun generate(
         c: Context,
@@ -89,7 +95,7 @@ object GeminiClient {
             .put("contents", JSONArray().also { arr -> turns.forEach { arr.put(turnJson(it)) } })
         if (json) body.put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
 
-        val url = "$BASE/v1beta/models/${AiSettings.model(c)}:generateContent"
+        val url = "${base(c)}/v1beta/models/${AiSettings.model(c)}:generateContent"
         val resp = JSONObject(post(url, key, body.toString()))
 
         resp.optJSONObject("promptFeedback")?.optString("blockReason")?.takeIf { it.isNotBlank() }?.let {
@@ -125,7 +131,7 @@ object GeminiClient {
             if (key.isBlank()) throw AiException("Add your Gemini API key first.")
 
             // 1. Start a resumable upload
-            val start = URL("$BASE/upload/v1beta/files").openConnection() as HttpURLConnection
+            val start = URL("${base(c)}/upload/v1beta/files").openConnection() as HttpURLConnection
             start.requestMethod = "POST"
             start.doOutput = true
             start.setRequestProperty("x-goog-api-key", key)
@@ -158,7 +164,7 @@ object GeminiClient {
             var tries = 0
             while (state == "PROCESSING" && tries++ < 30) {
                 delay(2000)
-                val g = URL("$BASE/v1beta/$name").openConnection() as HttpURLConnection
+                val g = URL("${base(c)}/v1beta/$name").openConnection() as HttpURLConnection
                 g.setRequestProperty("x-goog-api-key", key)
                 val info = JSONObject(g.inputStream.bufferedReader().readText())
                 state = info.optString("state", "ACTIVE")

@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
 
         val startTab = intent.getIntExtra("tab", 0)
         if (intent.getBooleanExtra("demo", false)) com.sarish.seltosconnect.data.DemoData.seedIfEmpty(this)
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) testHooks()
 
         setContent {
             SeltosTheme {
@@ -102,6 +103,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Debug builds only, for emulator tests (see ci/e2e.sh). Extras:
+     * `--ez obd_sim true` links the simulated ELM327; `--es ai_base URL` and `--es ai_key KEY`
+     * point the AI features at a mock Gemini server. Never use a real key here in CI.
+     */
+    private fun testHooks() {
+        intent.getStringExtra("ai_base")?.let { com.sarish.seltosconnect.data.Store.setStr(this, "ai_base", it) }
+        intent.getStringExtra("ai_key")?.let { com.sarish.seltosconnect.data.Store.setStr(this, "ai_key", it) }
+        if (intent.getBooleanExtra("obd_sim", false)) App.obd.connect(com.sarish.seltosconnect.obd.FakeElm327.ADDRESS)
     }
 }
 
