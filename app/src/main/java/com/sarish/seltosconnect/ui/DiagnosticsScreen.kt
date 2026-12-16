@@ -1,6 +1,7 @@
 package com.sarish.seltosconnect.ui
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -217,7 +218,7 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                     color = Ink2)
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(shape = RoundedCornerShape(8.dp), onClick = {
                     confirmClear = false; busy = true
                     scope.launch {
                         try {
@@ -229,7 +230,7 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                     }
                 }) { Text("Clear", color = Bad) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = Ice) } },
+            dismissButton = { TextButton(shape = RoundedCornerShape(8.dp), onClick = { confirmClear = false }) { Text("Cancel", color = Ice) } },
         )
     }
 }
@@ -238,7 +239,7 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
 private fun CodeCard(code: String, pending: Boolean) {
     LuxCard(accent = Bad.copy(alpha = 0.35f)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(code, fontFamily = Display, fontSize = 15.sp, letterSpacing = 1.5.sp, color = Bad)
+            Text(code, fontSize = 16.sp, fontWeight = FontWeight(600), letterSpacing = 0.4.sp, color = Bad)
             Eyebrow(if (pending) "Pending" else "Stored", color = if (pending) Warn else Bad)
         }
         Text(DtcDescriptions.describe(code), color = Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
@@ -251,7 +252,7 @@ private fun ExplainedCode(o: org.json.JSONObject) {
     val col: Color = urgencyColor(urgency)
     LuxCard(accent = col.copy(alpha = 0.4f)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(o.optString("code"), fontFamily = Display, fontSize = 15.sp, letterSpacing = 1.5.sp, color = col)
+            Text(o.optString("code"), fontSize = 16.sp, fontWeight = FontWeight(600), letterSpacing = 0.4.sp, color = col)
             Eyebrow(when (urgency) { "stop" -> "Stop driving"; "soon" -> "Fix soon"; else -> "Next service" }, color = col)
         }
         Text(o.optString("meaning"), color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))

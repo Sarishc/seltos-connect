@@ -1,6 +1,7 @@
 package com.sarish.seltosconnect.ui
 
 import android.app.DatePickerDialog
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -211,9 +212,9 @@ fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             },
             confirmButton = {
-                TextButton(onClick = { text.toIntOrNull()?.let { Store.setOdometer(ctx, it) }; odoDialog = false }) { Text("Save", color = Ice) }
+                TextButton(shape = RoundedCornerShape(8.dp), onClick = { text.toIntOrNull()?.let { Store.setOdometer(ctx, it) }; odoDialog = false }) { Text("Save", color = Ice) }
             },
-            dismissButton = { TextButton(onClick = { odoDialog = false }) { Text("Cancel", color = Ink2) } },
+            dismissButton = { TextButton(shape = RoundedCornerShape(8.dp), onClick = { odoDialog = false }) { Text("Cancel", color = Ink2) } },
         )
     }
 }
@@ -238,7 +239,7 @@ private fun ReminderDialog(initial: Reminder, isNew: Boolean, onDone: () -> Unit
                     }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("What") }, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = {
+                OutlinedButton(shape = RoundedCornerShape(8.dp), onClick = {
                     val cal = Calendar.getInstance().apply { date?.let { timeInMillis = it } }
                     DatePickerDialog(ctx, { _, y, m, d ->
                         date = Calendar.getInstance().apply { set(y, m, d, 9, 0, 0) }.timeInMillis
@@ -252,7 +253,7 @@ private fun ReminderDialog(initial: Reminder, isNew: Boolean, onDone: () -> Unit
             }
         },
         confirmButton = {
-            Button(onClick = {
+            Button(shape = RoundedCornerShape(8.dp), onClick = {
                 if (title.isNotBlank()) {
                     Store.saveReminder(ctx, initial.copy(title = title.trim(), dueDate = date, dueKm = km.toIntOrNull(), notes = notes.trim()))
                 }
@@ -261,8 +262,8 @@ private fun ReminderDialog(initial: Reminder, isNew: Boolean, onDone: () -> Unit
         },
         dismissButton = {
             Row {
-                if (!isNew) TextButton(onClick = { Store.deleteReminder(ctx, initial.id); onDone() }) { Text("Delete", color = KiaRed) }
-                TextButton(onClick = onDone) { Text("Cancel") }
+                if (!isNew) TextButton(shape = RoundedCornerShape(8.dp), onClick = { Store.deleteReminder(ctx, initial.id); onDone() }) { Text("Delete", color = KiaRed) }
+                TextButton(shape = RoundedCornerShape(8.dp), onClick = onDone) { Text("Cancel") }
             }
         },
     )

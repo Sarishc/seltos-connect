@@ -698,6 +698,6 @@ fun DevicePicker(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Ice) } },
+        confirmButton = { TextButton(shape = RoundedCornerShape(8.dp), onClick = onDismiss) { Text("Cancel", color = Ice) } },
     )
 }

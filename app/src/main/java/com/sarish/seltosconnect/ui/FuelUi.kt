@@ -1,6 +1,7 @@
 package com.sarish.seltosconnect.ui
 
 import android.app.DatePickerDialog
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,7 +60,7 @@ fun FuelDialog(initial: FuelEntry, isNew: Boolean, onDone: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(full, { full = it }); Text("Filled to full (needed for accurate km/l)")
                 }
-                OutlinedButton(onClick = {
+                OutlinedButton(shape = RoundedCornerShape(8.dp), onClick = {
                     val cal = Calendar.getInstance().apply { timeInMillis = time }
                     DatePickerDialog(ctx, { _, y, m, d ->
                         time = Calendar.getInstance().apply { set(y, m, d, 12, 0, 0) }.timeInMillis
@@ -68,7 +69,7 @@ fun FuelDialog(initial: FuelEntry, isNew: Boolean, onDone: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = {
+            Button(shape = RoundedCornerShape(8.dp), onClick = {
                 val l = litres.toDoubleOrNull()
                 if (l != null && l > 0) {
                     Store.saveFuel(ctx, initial.copy(time = time, litres = l, amountInr = amount.toDoubleOrNull() ?: 0.0,
@@ -79,8 +80,8 @@ fun FuelDialog(initial: FuelEntry, isNew: Boolean, onDone: () -> Unit) {
         },
         dismissButton = {
             Row {
-                if (!isNew) TextButton(onClick = { Store.deleteFuel(ctx, initial.id); onDone() }) { Text("Delete", color = KiaRed) }
-                TextButton(onClick = onDone) { Text("Cancel") }
+                if (!isNew) TextButton(shape = RoundedCornerShape(8.dp), onClick = { Store.deleteFuel(ctx, initial.id); onDone() }) { Text("Delete", color = KiaRed) }
+                TextButton(shape = RoundedCornerShape(8.dp), onClick = onDone) { Text("Cancel") }
             }
         },
     )
