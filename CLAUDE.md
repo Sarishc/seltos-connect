@@ -29,11 +29,15 @@ phone GPS for trips/parking, Gemini API for AI features. All data stays on the p
 - `location/` — trip foreground service, car-Bluetooth receiver (auto parking / auto trips); pure Kotlin trip logic after
   Traccar's: `TrackFilter` (GPS clean-up), `TripSegmenter` (stops, which trips to keep), `Route.kt` (route thinning, storage, GPX)
 - `reminders/` — `ReminderWorker` (daily due-soon/overdue notifications); `Notify.kt` at the package root
-- `ui/` — `Theme.kt` (Obsidian & Ice palette, Michroma + Inter, LuxCard/Pill/Reveal), `Widgets.kt`, one file per screen (tab 3 "Service" is `RemindersScreen.kt`)
+- `ui/` — `Theme.kt` (Obsidian & Ice palette, `Motion` curves/timings, Michroma + Inter, and the components: LuxCard, Pill, ChoiceChip/ChipGroup,
+  SectionHeader, RollingText/Metric, RoundIconButton, BackHeader, ThinkingDots, Reveal), `Widgets.kt` (gauges, hero, maps), one file per screen
+  (tab 3 "Service" is `RemindersScreen.kt`). The nav bar and tab transitions are in `MainActivity.kt`.
 - `data/Store.kt` — all persistence (trip routes are files in `files/routes/<trip id>.csv`); `data/DemoData.kt` — sample data
 
 ## Conventions
 
-- Keep the palette and components in `ui/Theme.kt`; screens shouldn't hard-code colours.
+- Keep the palette and components in `ui/Theme.kt`; screens shouldn't hard-code colours or animation timings (use `Motion`).
+- Anything tappable gives press feedback (ripple + spring) and hover feedback for a pointer; static cards take no `onClick`.
+- Numbers drawn with `RollingText` keep their whole value as one accessibility text, so UI tests can still read them.
 - Nothing can be verified against a real car without the dongle: say so rather than assuming readings.
 - Fonts in `res/font/` are SIL OFL (licences in `licenses/`).

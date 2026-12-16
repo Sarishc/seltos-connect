@@ -27,13 +27,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.LocalGasStation
+import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -94,13 +107,13 @@ fun CarScreen(modifier: Modifier) {
     val dfmt = remember { SimpleDateFormat("d MMM", Locale.getDefault()) }
     val hfmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp)) {
         Reveal(0) { ScreenTitle("My Seltos", "Location") }
 
         // ---- Parking ----
         Reveal(1) {
             LuxCard(padding = 0.dp) {
-                MiniMap(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)))
+                MiniMap(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)))
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" } ?: "No spot saved yet", color = Ink, fontSize = 14.sp)
@@ -112,8 +125,8 @@ fun CarScreen(modifier: Modifier) {
                             color = Ink2, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp),
                         )
                     }
-                    if (parking != null) Pill("Guide me") { walkTo(ctx, parking) }
-                    else Pill("Save here", primary = false) { saveHere(ctx) }
+                    if (parking != null) Pill("Guide me", icon = Icons.Outlined.NearMe) { walkTo(ctx, parking) }
+                    else Pill("Save here", primary = false, icon = Icons.Outlined.PushPin) { saveHere(ctx) }
                 }
             }
         }
@@ -121,22 +134,27 @@ fun CarScreen(modifier: Modifier) {
         // ---- Fuel ----
         Reveal(2) {
             Column {
-                Hairline()
-                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                    Column(Modifier.weight(1f)) { Eyebrow("Average"); Metric(fuelStats.avgKmpl?.let { "%.1f".format(it) } ?: "--", "km/l", 20.sp) }
-                    Column(Modifier.weight(1f)) { Eyebrow("Last tank"); Metric(fuelStats.lastKmpl?.let { "%.1f".format(it) } ?: "--", "km/l", 20.sp) }
-                    Column(Modifier.weight(1f)) { Eyebrow("Cost"); Metric(fuelStats.costPerKm?.let { "₹%.1f".format(it) } ?: "--", "/km", 20.sp) }
-                }
-                Hairline()
-                fuel.take(3).forEach { f ->
-                    Row(Modifier.fillMaxWidth().clickable { fuelDialog = f to false }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(dfmt.format(Date(f.time)), color = Ink2, fontSize = 12.sp, modifier = Modifier.width(56.dp))
-                        Text("%.1f L · ₹%,.0f".format(f.litres, f.amountInr) + (f.odometer?.let { " · %,d km".format(it) } ?: ""),
-                            color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        if (f.fullTank) Eyebrow("Full", color = Ice)
+                SectionHeader("Fuel")
+                LuxCard(padding = 0.dp) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                        Column(Modifier.weight(1f)) { Eyebrow("Average"); Spacer(Modifier.height(6.dp)); Metric(fuelStats.avgKmpl?.let { "%.1f".format(it) } ?: "--", "km/l", 20.sp) }
+                        Column(Modifier.weight(1f)) { Eyebrow("Last tank"); Spacer(Modifier.height(6.dp)); Metric(fuelStats.lastKmpl?.let { "%.1f".format(it) } ?: "--", "km/l", 20.sp) }
+                        Column(Modifier.weight(1f)) { Eyebrow("Cost"); Spacer(Modifier.height(6.dp)); Metric(fuelStats.costPerKm?.let { "₹%.1f".format(it) } ?: "--", "/km", 20.sp) }
+                    }
+                    fuel.take(3).forEach { f ->
+                        Hairline()
+                        Row(
+                            Modifier.fillMaxWidth().clickable { fuelDialog = f to false }.padding(horizontal = 18.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(dfmt.format(Date(f.time)), color = Ink2, fontSize = 12.sp, modifier = Modifier.width(56.dp))
+                            Text("%.1f L · ₹%,.0f".format(f.litres, f.amountInr) + (f.odometer?.let { " · %,d km".format(it) } ?: ""),
+                                color = Ink, fontSize = 13.sp, style = TextStyle(fontFeatureSettings = TABULAR), modifier = Modifier.weight(1f))
+                            if (f.fullTank) Eyebrow("Full", color = Ice)
+                        }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(4.dp))
             }
         }
 
@@ -152,16 +170,16 @@ fun CarScreen(modifier: Modifier) {
                         Text("Started ${DateUtils.getRelativeTimeSpanString(trip.start)} · top %.0f km/h · ${trip.harshAccel + trip.harshBrake} harsh events".format(trip.maxKmh) +
                             if (trip.stops > 0) " · ${trip.stops} ${if (trip.stops == 1) "stop" else "stops"}" else "",
                             color = Ink2, fontSize = 12.sp)
-                        Pill("End trip", Modifier.fillMaxWidth().padding(top = 12.dp)) { TripService.stop(ctx) }
+                        Pill("End trip", Modifier.fillMaxWidth().padding(top = 14.dp), icon = Icons.Outlined.Stop) { TripService.stop(ctx) }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                        Pill("Start trip", Modifier.weight(1f), primary = false) {
+                        Pill("Start trip", Modifier.weight(1f), icon = Icons.Outlined.PlayArrow) {
                             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                                 TripService.start(ctx)
                             } else Toast.makeText(ctx, "Allow location permission first", Toast.LENGTH_SHORT).show()
                         }
-                        Pill("Add fuel", Modifier.weight(1f), primary = false) { fuelDialog = newFuelEntry() to true }
+                        Pill("Add fuel", Modifier.weight(1f), primary = false, icon = Icons.Outlined.LocalGasStation) { fuelDialog = newFuelEntry() to true }
                     }
                 }
             }
@@ -170,7 +188,7 @@ fun CarScreen(modifier: Modifier) {
         // ---- Journeys ----
         Reveal(4) {
             Column {
-                if (trips.isNotEmpty()) Eyebrow("Journeys · %.0f km logged".format(trips.sumOf { it.km }), modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+                if (trips.isNotEmpty()) SectionHeader("Journeys · %.0f km logged".format(trips.sumOf { it.km }))
                 trips.take(15).forEach { t ->
                     LuxCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,7 +196,7 @@ fun CarScreen(modifier: Modifier) {
                                 Eyebrow(tfmt.format(Date(t.start)))
                                 Metric("%.1f".format(t.km), "km · ${(t.end - t.start) / 60000} min", 28.sp)
                             }
-                            IconButton(onClick = { Store.deleteTrip(ctx, t.id) }) { Icon(Icons.Outlined.Delete, "Delete trip", tint = Ink3) }
+                            RoundIconButton(Icons.Outlined.Delete, "Delete trip", tint = Ink3) { Store.deleteTrip(ctx, t.id) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 6.dp)) {
                             t.obdLitres?.let { Text("%.1f km/l".format(t.km / it), color = IceLight, fontSize = 12.sp) }
@@ -188,31 +206,39 @@ fun CarScreen(modifier: Modifier) {
                             if (t.stops.isNotEmpty()) Text("${t.stops.size} ${if (t.stops.size == 1) "stop" else "stops"}", color = Ink2, fontSize = 12.sp)
                         }
                         if (t.id in routed || t.stops.isNotEmpty()) {
-                            TextButton(onClick = { openRoute = if (openRoute == t.id) null else t.id }) {
-                                Text(if (openRoute == t.id) "Hide route" else if (t.id in routed) "Route and stops" else "Stops", color = Ice, fontSize = 12.sp)
+                            TextAction(if (openRoute == t.id) "Hide route" else if (t.id in routed) "Route and stops" else "Stops",
+                                Modifier.padding(top = 4.dp)) { openRoute = if (openRoute == t.id) null else t.id }
+                        }
+                        AnimatedVisibility(openRoute == t.id, enter = expandVertically(Motion.glide()) + fadeIn(), exit = shrinkVertically(Motion.glide()) + fadeOut()) {
+                            Column {
+                                val points = remember(t.id, changes) { Store.route(ctx, t.id) }
+                                if (points.size >= 2) {
+                                    RouteSketch(points, t.stops, Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)))
+                                }
+                                t.stops.forEach { st ->
+                                    Text("Stopped %.0f min · ${hfmt.format(Date(st.start))}${if (st.engineOff) " · engine off" else ""}".format(st.minutes),
+                                        color = Ice, fontSize = 12.sp,
+                                        modifier = Modifier.padding(vertical = 4.dp).clickable {
+                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${st.lat},${st.lon}?q=${st.lat},${st.lon}(Stop)")))
+                                        })
+                                }
+                                if (points.size >= 2) {
+                                    Pill("Export GPX", Modifier.padding(vertical = 8.dp), primary = false, icon = Icons.Outlined.IosShare) { shareGpx(ctx, t, points) }
+                                }
                             }
                         }
-                        if (openRoute == t.id) {
-                            val points = remember(t.id, changes) { Store.route(ctx, t.id) }
-                            if (points.size >= 2) {
-                                RouteSketch(points, t.stops, Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)))
-                            }
-                            t.stops.forEach { st ->
-                                Text("Stopped %.0f min · ${hfmt.format(Date(st.start))}${if (st.engineOff) " · engine off" else ""}".format(st.minutes),
-                                    color = Ice, fontSize = 12.sp,
-                                    modifier = Modifier.padding(vertical = 4.dp).clickable {
-                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${st.lat},${st.lon}?q=${st.lat},${st.lon}(Stop)")))
-                                    })
-                            }
-                            if (points.size >= 2) {
-                                Pill("Export GPX", Modifier.padding(vertical = 8.dp), primary = false) { shareGpx(ctx, t, points) }
-                            }
-                        }
+                        Spacer(Modifier.height(10.dp))
                         Hairline()
                         if (t.coach != null) {
-                            Text("AI coach · ${t.coach}", color = IceLight, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+                            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Top) {
+                                Icon(Icons.Outlined.AutoAwesome, null, tint = Ice, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text(t.coach, color = IceLight, fontSize = 12.sp, lineHeight = 18.sp)
+                            }
+                        } else if (coaching == t.id) {
+                            ThinkingDots("Coaching…")
                         } else {
-                            TextButton(enabled = coaching == null, onClick = {
+                            TextAction("AI coach this journey", Modifier.padding(top = 4.dp), enabled = coaching == null, onClick = {
                                 coaching = t.id; coachError = null
                                 scope.launch {
                                     try {
@@ -221,11 +247,11 @@ fun CarScreen(modifier: Modifier) {
                                     } catch (e: Exception) { coachError = e.message }
                                     coaching = null
                                 }
-                            }) { Text(if (coaching == t.id) "Coaching…" else "AI coach this journey", color = Ice, fontSize = 12.sp) }
+                            })
                         }
                     }
                 }
-                coachError?.let { Text(it, color = Bad, fontSize = 12.sp) }
+                coachError?.let { ErrorLine(it) }
             }
         }
 
@@ -237,7 +263,7 @@ fun CarScreen(modifier: Modifier) {
                         Eyebrow("Road jolts · experimental")
                         Text("${potholes.size} potholes logged", color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                     }
-                    TextButton(onClick = { Store.clearPotholes(ctx) }) { Text("Clear", color = Ink2) }
+                    TextAction("Clear", color = Ink2) { Store.clearPotholes(ctx) }
                 }
                 potholes.take(3).forEach { ph ->
                     Text("%.1f g · ${DateUtils.getRelativeTimeSpanString(ph.time)}".format(ph.peakG), color = Ice, fontSize = 12.sp,
@@ -250,15 +276,15 @@ fun CarScreen(modifier: Modifier) {
         }
 
         // ---- Automation ----
+        SectionHeader("Automation")
         LuxCard {
-            Eyebrow("Automation")
             Text(
                 if (carName != null) "Linked to \"$carName\". When your phone leaves it, the parking spot is saved."
                 else "Choose your Seltos audio Bluetooth so the app knows when you park and drive.",
-                color = Ink, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp),
+                color = Ink, fontSize = 13.sp, lineHeight = 19.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
-                Pill(if (carName == null) "Choose car" else "Change", primary = false) { picking = true }
+                Pill(if (carName == null) "Choose car" else "Change", primary = false, icon = Icons.Outlined.Bluetooth) { picking = true }
                 if (Build.VERSION.SDK_INT >= 29 && !hasBgLocation(ctx)) {
                     Pill("Allow always", primary = false) { bgLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
                 }

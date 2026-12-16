@@ -11,15 +11,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.Eco
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TireRepair
+import androidx.compose.material.icons.outlined.Toll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,6 +65,21 @@ private val presets = listOf("Periodic service", "Insurance renewal", "PUC certi
 
 private fun dotFor(st: DueState) = when (st) { DueState.OVERDUE -> Bad; DueState.SOON -> Warn; else -> Good }
 
+/** An icon for each kind of reminder, so the list scans at a glance. */
+private fun iconFor(title: String): ImageVector {
+    val t = title.lowercase()
+    return when {
+        "service" in t -> Icons.Outlined.Build
+        "insurance" in t -> Icons.Outlined.Shield
+        "puc" in t || "pollution" in t -> Icons.Outlined.Eco
+        "tyre" in t || "tire" in t || "wheel" in t -> Icons.Outlined.TireRepair
+        "battery" in t -> Icons.Outlined.BatteryChargingFull
+        "fastag" in t || "toll" in t -> Icons.Outlined.Toll
+        "registration" in t || "rc " in t -> Icons.Outlined.Description
+        else -> Icons.Outlined.Event
+    }
+}
+
 @Composable
 fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
     val ctx = LocalContext.current
@@ -64,21 +91,19 @@ fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
     val sorted = reminders.sortedWith(compareByDescending<Reminder> { Due.state(it, odo).ordinal }.thenBy { it.dueDate ?: Long.MAX_VALUE })
     val service = reminders.firstOrNull { it.title.contains("service", ignoreCase = true) }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp)) {
         Reveal(0) { ScreenTitle("Service and documents", "Care plan") }
 
         Reveal(1) {
-            Column {
-                Hairline()
-                Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.Bottom) {
+            LuxCard(padding = 18.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Eyebrow("Odometer")
+                        Spacer(Modifier.height(6.dp))
                         Metric(odo?.let { "%,d".format(it) } ?: "--", "km", 40.sp)
                     }
                     Pill("Update", primary = false) { odoDialog = true }
                 }
-                Hairline()
-                Spacer(Modifier.height(14.dp))
             }
         }
 
@@ -90,9 +115,15 @@ fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                 service.dueDate != null -> 1f - ((service.dueDate - System.currentTimeMillis()) / (365f * 86_400_000f))
                 else -> 0f
             }
-            LuxCard(accent = Ice.copy(alpha = 0.45f), onClick = { editing = service }) {
-                Eyebrow("Next service", color = Ice)
-                Text(service.title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight(300), modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+            LuxCard(accent = Ice.copy(alpha = 0.45f), onClick = { editing = service }, padding = 18.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("Next service", color = Ice)
+                        Text(service.title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight(300), modifier = Modifier.padding(top = 8.dp))
+                    }
+                    IconBadge(Icons.Outlined.Build, if (st == DueState.OVERDUE) Bad else Ice)
+                }
+                Spacer(Modifier.height(14.dp))
                 ProgressLine(frac, if (st == DueState.OVERDUE) Bad else Ice)
                 Text(ReminderWorker.describe(service, odo), color = Ink2, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
@@ -100,6 +131,7 @@ fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
 
         Reveal(3) {
             Column {
+                SectionHeader("Reminders")
                 if (reminders.isEmpty()) {
                     Text("Add your next service, insurance and PUC dates, or scan the documents with AI.", color = Ink2, fontSize = 13.sp,
                         lineHeight = 19.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -108,7 +140,10 @@ fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                     val st = Due.state(r, odo)
                     LuxCard(onClick = { editing = r }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Dot(dotFor(st))
+                            Box {
+                                IconBadge(iconFor(r.title), if (st == DueState.OVERDUE) Bad else Ice, 38.dp)
+                                Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(Card, CircleShape).padding(2.dp).background(dotFor(st), CircleShape))
+                            }
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(r.title, color = Ink, fontSize = 14.sp)
@@ -117,7 +152,10 @@ fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                                     color = if (st == DueState.OVERDUE) Bad else Ink2, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp),
                                 )
                             }
-                            if (st == DueState.OVERDUE) Eyebrow("Renew", color = Ice)
+                            if (st == DueState.OVERDUE) {
+                                Text("RENEW", color = Bad, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight(600),
+                                    modifier = Modifier.border(1.dp, Bad.copy(alpha = 0.5f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp))
+                            }
                         }
                     }
                 }
@@ -126,8 +164,8 @@ fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
 
         Reveal(4) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-                Pill("Add reminder", Modifier.weight(1f)) { editing = Reminder(System.currentTimeMillis(), "", null, null, "") }
-                Pill("Scan document", Modifier.weight(1f), primary = false) { goTo(4) }
+                Pill("Add reminder", Modifier.weight(1f), icon = Icons.Filled.Add) { editing = Reminder(System.currentTimeMillis(), "", null, null, "") }
+                Pill("Scan document", Modifier.weight(1f), primary = false, icon = Icons.Outlined.DocumentScanner) { goTo(4) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -139,7 +177,6 @@ fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         var text by remember { mutableStateOf(odo?.toString() ?: "") }
         AlertDialog(
             onDismissRequest = { odoDialog = false },
-            containerColor = Card,
             title = { Text("Current odometer", color = Ink) },
             text = {
                 OutlinedTextField(text, { text = it.filter(Char::isDigit) }, label = { Text("km") },
@@ -164,13 +201,12 @@ private fun ReminderDialog(initial: Reminder, isNew: Boolean, onDone: () -> Unit
 
     AlertDialog(
         onDismissRequest = onDone,
-        containerColor = Card,
         title = { Text(if (isNew) "New reminder" else "Edit reminder") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (isNew) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        presets.forEach { p -> FilterChip(selected = title == p, onClick = { title = p }, label = { Text(p) }) }
+                    ChipGroup(Modifier.padding(bottom = 4.dp)) {
+                        presets.forEach { p -> ChoiceChip(p, selected = title == p) { title = p } }
                     }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("What") }, modifier = Modifier.fillMaxWidth())

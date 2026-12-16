@@ -56,6 +56,16 @@ type_text() { adb shell input text "$(echo "$1" | sed 's/ /%s/g')"; sleep 1; }
 back() { adb shell input keyevent KEYCODE_BACK; sleep 1.5; }
 top() { for _ in 1 2 3; do adb shell input swipe 540 700 540 1800 200; done; sleep 1; }
 alive() { adb shell pidof $PKG >/dev/null; }
+# Clear the focused text field (cursor to end, then delete), then type.
+retype() { adb shell input keyevent KEYCODE_MOVE_END; for _ in $(seq 1 12); do adb shell input keyevent KEYCODE_DEL; done; type_text "$1"; }
+# Pick the first image in the system photo picker (opened by "From gallery").
+pick_photo() {
+  sleep 3
+  for re in "^Photo taken" "^Screenshot" "^Image" "Photo"; do
+    xy=$(find_xy "$re") && { adb shell input tap $xy; sleep 3; return 0; }
+  done
+  echo "  photo picker: no image found"; dump && grep -o 'content-desc="[^"]*"' $OUT/ui.xml | head -20; return 1
+}
 
 # ---------- setup ----------
 python3 "$HERE/mock_gemini.py" "$PWD/$OUT/mock_gemini.log" $PORT &
@@ -124,7 +134,13 @@ shot car_top
 tap "AI coach this journey" && expect "MOCK COACH" 15 "Journey AI coach shows the (mock) tip"
 shot car_coach
 top
-tap "^Add fuel$" && shot car_add_fuel && back
+if tap "^Add fuel$"; then
+  tap "^Litres$" && type_text "30"
+  tap "^Amount" && type_text "3000"
+  shot car_add_fuel
+  tap "^Save$"
+  expect "30.0 L" 5 "Manual fuel fill-up is saved and listed"
+fi
 top
 if tap "^Start trip$"; then
   sleep 5; shot car_trip_running
@@ -146,6 +162,11 @@ if tap "^Add reminder$"; then
 fi
 shot service_after_add
 top
+if tap "^Update$"; then
+  tap "EditText" --class && retype "9100"
+  tap "^Save$"
+  expect "9,100" 5 "Odometer update is saved and shown"
+fi
 
 # ---------- 6. AI tab with the mock server ----------
 log "== AI tab (mock Gemini)"
@@ -161,6 +182,76 @@ for pane in "Audit a service bill" "Read a warning light" "Scan a document" "Che
     back
   fi
 done
+
+# AI settings: change the daily limit and save (checked again after the restart)
+if tap "^Settings"; then
+  tap "^60$" && retype "77"
+  tap "^Save settings$" && pass "AI settings saved"
+  back
+fi
+
+# AI photo flows, using a screenshot placed in the gallery as the "photo"
+adb exec-out screencap -p > $OUT/_gallery.png
+adb push $OUT/_gallery.png /sdcard/Pictures/seltos_test.png >/dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/seltos_test.png >/dev/null 2>&1
+adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1
+rm -f $OUT/_gallery.png
+sleep 2
+log "== AI photo tools (mock Gemini)"
+if tap "^Read a warning light"; then
+  tap "^From gallery$" && pick_photo && expect "MOCK: Check-engine light" 15 "Warning-light scan shows the (mock) result"
+  shot ai_lights_result; back
+fi
+if tap "^Scan a document"; then
+  if tap "^From gallery$" && pick_photo && expect "MOCK fuel receipt" 15 "Document scan reads the (mock) fuel receipt"; then
+    shot ai_doc_result
+    tap "^Add to fuel log$" && tap "^Save$" && pass "Scanned receipt saved to the fuel log"
+  fi
+  back
+fi
+if tap "^Audit a service bill"; then
+  tap "^From gallery$" && pick_photo && tap "^Audit bill$" && expect "MOCK upsell" 15 "Bill audit flags the (mock) upsell"
+  shot ai_audit_result; back
+fi
+if tap "^Check a noise"; then
+  tap "^Over bumps$" && pass "Noise check: every situation chip is reachable (Over bumps)"
+  if tap "^Record$"; then
+    sleep 3; tap "^Stop$"
+    tap "^Analyse$" && expect "MOCK noise" 15 "Noise check returns the (mock) diagnosis"
+  fi
+  shot ai_noise_result; back
+fi
+
+# ---------- 7. Restart: is everything still there? ----------
+log "== After a force-stop and relaunch (data persistence)"
+adb shell am force-stop $PKG
+sleep 2
+adb shell am start -W -n $PKG/.MainActivity --ei tab 3
+sleep 4
+expect "Wiper blades" 6 "Reminder survives a restart"
+expect "9,100" 4 "Odometer survives a restart"
+shot restart_service
+top
+nav "My car"
+expect "30.0 L" 6 "Manual fuel entry survives a restart"
+expect "31.5 L" 4 "Fuel entry from the scanned receipt survives a restart"
+expect "MOCK COACH" 6 "Journey AI coach tip survives a restart"
+shot restart_car
+top
+nav AI
+tap "Ask anything about your Seltos" && expect "MOCK REPLY" 6 "AI chat history survives a restart"
+shot restart_ai_chat
+back
+tap "^Settings" && expect "^77$" 5 "AI settings (daily limit) survive a restart"
+expect "API key" 2 "API key field still present"
+back
+adb shell run-as $PKG cat shared_prefs/seltos_store.xml > $OUT/store_keys.xml 2>/dev/null
+python3 - "$OUT/store_keys.xml" <<'PY' | tee -a $OUT/results.txt
+import re, sys
+keys = re.findall(r'name="([^"]+)"', open(sys.argv[1]).read())
+print("INFO  saved keys: " + ", ".join(k for k in sorted(set(keys)) if k != "ai_key"))
+PY
+rm -f $OUT/store_keys.xml
 
 # ---------- wrap up ----------
 adb logcat -d > $OUT/logcat.txt

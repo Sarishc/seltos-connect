@@ -6,7 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -57,6 +58,11 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -149,73 +155,132 @@ fun CarHero(caption: String?, height: Dp = 200.dp) {
 // Gauges
 // ---------------------------------------------------------------------------
 
-/** 270° ring that glides to new values. */
+/**
+ * 270° instrument ring that glides to new values: an ice sweep with a soft glow under it,
+ * fine tick marks around the dial, and a bright needle tip at the current value.
+ */
 @Composable
-fun RingGauge(value: Float, max: Float, label: String, display: String, size: Dp = 96.dp, warnAt: Float? = null) {
+fun RingGauge(value: Float, max: Float, label: String, display: String, size: Dp = 112.dp, warnAt: Float? = null) {
     val target = (value / max).coerceIn(0f, 1f)
-    val frac by animateFloatAsState(target, tween(600, easing = FastOutSlowInEasing), label = "ring")
-    val col = if (warnAt != null && value >= warnAt) Bad else Ice
+    val frac by animateFloatAsState(target, tween(700, easing = Motion.Emphasized), label = "ring")
+    val warn = warnAt != null && value >= warnAt
+    val hi by animateColorAsState(if (warn) Bad else IceLight, tween(Motion.MEDIUM), label = "ringHi")
+    val lo by animateColorAsState(if (warn) Bad else IceDeep, tween(Motion.MEDIUM), label = "ringLo")
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val sw = 5.dp.toPx()
-            val d = this.size.minDimension - sw
+            val inset = 9.dp.toPx()
+            val d = this.size.minDimension - inset * 2
             val tl = Offset((this.size.width - d) / 2, (this.size.height - d) / 2)
+            val c = Offset(this.size.width / 2, this.size.height / 2)
+            // ticks
+            val rOut = this.size.minDimension / 2 - 1.dp.toPx()
+            for (i in 0..27) {
+                val ang = Math.toRadians((135.0 + i * 10.0))
+                val major = i % 3 == 0
+                val rIn = rOut - (if (major) 4.dp else 2.dp).toPx()
+                drawLine(
+                    if (i / 27f <= frac) Ice.copy(alpha = 0.55f) else Outline.copy(alpha = 0.6f),
+                    Offset(c.x + rIn * cos(ang).toFloat(), c.y + rIn * sin(ang).toFloat()),
+                    Offset(c.x + rOut * cos(ang).toFloat(), c.y + rOut * sin(ang).toFloat()),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
             drawArc(Divider, 135f, 270f, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
-            drawArc(col, 135f, 270f * frac, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
+            if (frac > 0.001f) {
+                // the sweep gradient starts at 3 o'clock, so turn the canvas to start it where the dial starts
+                val sweep = Brush.sweepGradient(0f to lo, (0.75f * frac).coerceAtLeast(0.01f) to hi, 0.9f to hi, 1f to lo, center = c)
+                drawArc(hi.copy(alpha = 0.16f), 135f, 270f * frac, false, tl, Size(d, d), style = Stroke(sw * 3.2f, cap = StrokeCap.Round))
+                rotate(135f, pivot = c) { drawArc(sweep, 0f, 270f * frac, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round)) }
+                val ang = Math.toRadians(135.0 + 270.0 * frac)
+                val tip = Offset(c.x + d / 2 * cos(ang).toFloat(), c.y + d / 2 * sin(ang).toFloat())
+                drawCircle(hi.copy(alpha = 0.3f), sw * 1.4f, tip)
+                drawCircle(Ink, sw * 0.45f, tip)
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(display, color = Ink, fontSize = 18.sp, fontWeight = FontWeight(400))
+            RollingText(display, TextStyle(color = Ink, fontSize = 19.sp, fontWeight = FontWeight(300), fontFamily = Body, fontFeatureSettings = TABULAR))
             Text(label.uppercase(), color = Ink2, fontSize = 9.sp, letterSpacing = 2.sp)
         }
     }
 }
 
-/** Full-circle score ring, e.g. the health score out of 100. */
+/** Full-circle score ring, e.g. the health score out of 100: an ice sweep with a glow and fine ticks. */
 @Composable
-fun ScoreRing(score: Int?, size: Dp = 120.dp) {
-    val frac by animateFloatAsState((score ?: 0) / 100f, tween(1200, easing = FastOutSlowInEasing), label = "score")
+fun ScoreRing(score: Int?, size: Dp = 132.dp) {
+    val frac by animateFloatAsState((score ?: 0) / 100f, tween(1400, easing = Motion.Emphasized), label = "score")
     val col = when { score == null -> Ink3; score >= 80 -> Ice; score >= 60 -> Warn; else -> Bad }
+    val shown by animateIntAsState(score ?: 0, tween(1400, easing = Motion.Emphasized), label = "scoreCount")
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val sw = 4.dp.toPx()
-            val d = this.size.minDimension - sw
-            val tl = Offset(sw / 2, sw / 2)
+            val inset = 10.dp.toPx()
+            val d = this.size.minDimension - inset * 2
+            val tl = Offset(inset, inset)
+            val c = Offset(this.size.width / 2, this.size.height / 2)
+            val rOut = this.size.minDimension / 2 - 1.dp.toPx()
+            for (i in 0 until 60) {
+                val ang = Math.toRadians(-90.0 + i * 6.0)
+                val rIn = rOut - (if (i % 5 == 0) 4.dp else 2.dp).toPx()
+                drawLine(
+                    if (i / 60f < frac) col.copy(alpha = 0.5f) else Outline.copy(alpha = 0.45f),
+                    Offset(c.x + rIn * cos(ang).toFloat(), c.y + rIn * sin(ang).toFloat()),
+                    Offset(c.x + rOut * cos(ang).toFloat(), c.y + rOut * sin(ang).toFloat()),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
             drawArc(Divider, -90f, 360f, false, tl, Size(d, d), style = Stroke(sw))
-            drawArc(col, -90f, 360f * frac, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
+            if (frac > 0.001f) {
+                drawArc(col.copy(alpha = 0.15f), -90f, 360f * frac, false, tl, Size(d, d), style = Stroke(sw * 3.5f, cap = StrokeCap.Round))
+                rotate(-90f, pivot = c) {
+                    drawArc(
+                        Brush.sweepGradient(0f to col.copy(alpha = 0.5f), frac.coerceAtLeast(0.01f) to col, 1f to col, center = c),
+                        0f, 360f * frac, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round),
+                    )
+                }
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(score?.toString() ?: "--", color = Ink, fontSize = 32.sp, fontWeight = FontWeight(200))
+            Text(if (score == null) "--" else shown.toString(), color = Ink, fontSize = 36.sp, fontWeight = FontWeight(200),
+                style = TextStyle(fontFeatureSettings = TABULAR))
             Text("OF 100", color = Ink2, fontSize = 8.sp, letterSpacing = 2.sp)
         }
     }
 }
 
-/** A status dot that breathes slowly, for "connected" / "recording" states. */
+/** A status dot that breathes slowly, with a soft halo, for "connected" / "recording" states. */
 @Composable
 fun PulseDot(color: Color, on: Boolean) {
     val t = rememberInfiniteTransition(label = "pulse")
     val a by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse), label = "pulseA")
-    Box(Modifier.size(7.dp).alpha(if (on) a else 1f).background(color, CircleShape))
-}
-
-/** Small rounded chip with a dot and tracked label. */
-@Composable
-fun StatusChip(text: String, dot: Color, pulsing: Boolean = false) {
-    Row(
-        Modifier.border(1.dp, Line, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        PulseDot(dot, pulsing)
-        Text(text.uppercase(), color = Ice, fontSize = 9.sp, letterSpacing = 2.sp)
+    Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+        if (on) Box(Modifier.size(12.dp).graphicsLayer { scaleX = 0.6f + a * 0.4f; scaleY = 0.6f + a * 0.4f }.alpha((1f - a) * 0.5f).background(color, CircleShape))
+        Box(Modifier.size(7.dp).alpha(if (on) 0.55f + a * 0.45f else 1f).background(color, CircleShape))
     }
 }
 
-/** Thin progress bar. */
+/** Small glassy chip with a status dot and tracked label; its colours cross-fade as the state changes. */
+@Composable
+fun StatusChip(text: String, dot: Color, pulsing: Boolean = false) {
+    val edge by animateColorAsState(dot.copy(alpha = 0.35f), tween(Motion.MEDIUM), label = "chipEdge")
+    Row(
+        Modifier
+            .background(Brush.verticalGradient(listOf(CardTop, Card)), CircleShape)
+            .border(1.dp, edge, CircleShape)
+            .padding(start = 10.dp, end = 13.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PulseDot(dot, pulsing)
+        Text(text.uppercase(), color = IceLight, fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight(500))
+    }
+}
+
+/** Thin progress bar with an ice gradient and a lit tip. */
 @Composable
 fun ProgressLine(fraction: Float, color: Color = Ice) {
-    val f by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(900, easing = FastOutSlowInEasing), label = "progress")
-    Box(Modifier.fillMaxWidth().height(3.dp).background(Divider, CircleShape)) {
-        Box(Modifier.fillMaxWidth(f).height(3.dp).background(color, CircleShape))
+    val f by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(1100, easing = Motion.Emphasized), label = "progress")
+    Box(Modifier.fillMaxWidth().height(4.dp).background(Divider, CircleShape)) {
+        Box(Modifier.fillMaxWidth(f).height(4.dp).background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.45f), color)), CircleShape))
     }
 }
 

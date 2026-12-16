@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Print the centre "x y" of the first on-screen node whose text or content-desc matches a regex
 (case-insensitive) in a uiautomator dump. Exit 1 if none.
-Usage: uifind.py dump.xml REGEX [--lowest]   (--lowest: the match nearest the bottom, e.g. the nav bar)"""
+Usage: uifind.py dump.xml REGEX [--lowest] [--class]
+  --lowest: the match nearest the bottom, e.g. the nav bar
+  --class:  match the node's class (e.g. EditText) instead of its text"""
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -12,9 +14,10 @@ except Exception:
     sys.exit(2)
 pat = re.compile(sys.argv[2], re.I)
 lowest = "--lowest" in sys.argv
+by_class = "--class" in sys.argv
 hits = []
 for n in root.iter("node"):
-    label = n.get("text") or n.get("content-desc") or ""
+    label = n.get("class", "") if by_class else (n.get("text") or n.get("content-desc") or "")
     if not label or not pat.search(label):
         continue
     m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))

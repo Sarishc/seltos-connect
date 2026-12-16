@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,22 +74,26 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         }
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp)) {
-        Reveal(0) { ScreenTitle("Vehicle health", if (summary.score == null) "Learning" else if (summary.score >= 80) "All systems" else "Needs attention") }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp)) {
+        Reveal(0) {
+            ScreenTitle("Vehicle health", if (summary.score == null) "Learning" else if (summary.score >= 80) "All systems" else "Needs attention",
+                if (connected) "Live from the OBD port" else "From your last scan and drives")
+        }
 
         Reveal(1) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier.padding(bottom = 16.dp)) {
-                ScoreRing(summary.score)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (summary.lines.isEmpty()) {
-                        Text("Connect the dongle and scan to get your first score.", color = Ink2, fontSize = 13.sp, lineHeight = 19.sp)
-                    }
-                    summary.lines.forEach { l ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Dot(levelColor(l.level), 7.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text(l.label, color = Ink, fontSize = 13.sp)
+            LuxCard(padding = 18.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    ScoreRing(summary.score)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (summary.lines.isEmpty()) {
+                            Text("Connect the dongle and scan to get your first score.", color = Ink2, fontSize = 13.sp, lineHeight = 19.sp)
+                        }
+                        summary.lines.forEach { l ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Dot(levelColor(l.level), 7.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(l.label, color = Ink, fontSize = 13.sp)
+                            }
                         }
                     }
                 }
@@ -95,26 +101,29 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         }
 
         Reveal(2) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LuxCard(Modifier.weight(1f), onClick = {}) {
-                    Eyebrow("Battery")
-                    Spacer(Modifier.height(8.dp))
-                    if (battery.samples < 3) {
-                        Metric("${battery.samples}/3", "starts")
-                        Text("Learning", color = Ink2, fontSize = 11.sp)
-                    } else {
-                        Metric("%.1f".format(battery.lastMinV), "V crank")
-                        Text(
-                            battery.daysToFailure?.let { "~$it days left" } ?: "No downward trend",
-                            color = if ((battery.daysToFailure ?: 999) < 60) Warn else Good, fontSize = 11.sp,
-                        )
+            Column {
+                SectionHeader("Systems")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LuxCard(Modifier.weight(1f)) {
+                        Eyebrow("Battery")
+                        Spacer(Modifier.height(8.dp))
+                        if (battery.samples < 3) {
+                            Metric("${battery.samples}/3", "starts")
+                            Text("Learning", color = Ink2, fontSize = 11.sp)
+                        } else {
+                            Metric("%.1f".format(battery.lastMinV), "V crank")
+                            Text(
+                                battery.daysToFailure?.let { "~$it days left" } ?: "No downward trend",
+                                color = if ((battery.daysToFailure ?: 999) < 60) Warn else Good, fontSize = 11.sp,
+                            )
+                        }
                     }
-                }
-                LuxCard(Modifier.weight(1f), onClick = {}) {
-                    Eyebrow("IVT gearbox")
-                    Spacer(Modifier.height(8.dp))
-                    Metric(ivt.flares.toString(), "flares")
-                    Text("in %.0f km · ${ivt.ratioLearned}/4 learned".format(ivt.km), color = Ink2, fontSize = 11.sp)
+                    LuxCard(Modifier.weight(1f)) {
+                        Eyebrow("IVT gearbox")
+                        Spacer(Modifier.height(8.dp))
+                        Metric(ivt.flares.toString(), "flares")
+                        Text("in %.0f km · ${ivt.ratioLearned}/4 learned".format(ivt.km), color = Ink2, fontSize = 11.sp)
+                    }
                 }
             }
         }
@@ -123,7 +132,7 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
             Column {
                 val ready = learned.count { it.value >= 300 }
                 if (alerts.isEmpty()) {
-                    LuxCard(onClick = {}) {
+                    LuxCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Dot(Good); Spacer(Modifier.width(12.dp))
                             Column {
@@ -146,7 +155,7 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                             }
                         }
                     }
-                    TextButton(onClick = { Store.clearAlerts(ctx) }) { Text("Clear alerts", color = Ice, fontSize = 12.sp) }
+                    TextAction("Clear alerts") { Store.clearAlerts(ctx) }
                 }
             }
         }
@@ -154,11 +163,15 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         // ---- Fault codes ----
         Reveal(4) {
             Column {
-                Eyebrow("Fault codes", modifier = Modifier.padding(top = 10.dp, bottom = 10.dp))
+                SectionHeader("Fault codes")
                 report?.let { r ->
-                    LuxCard(accent = if (r.milOn) Bad.copy(alpha = 0.5f) else null) {
-                        Text(if (r.milOn) "Check-engine light is ON" else "Check-engine light is off",
-                            color = if (r.milOn) Bad else Good, fontSize = 15.sp)
+                    LuxCard(accent = if (r.milOn) Bad.copy(alpha = 0.5f) else Good.copy(alpha = 0.35f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PulseDot(if (r.milOn) Bad else Good, r.milOn)
+                            Spacer(Modifier.width(10.dp))
+                            Text(if (r.milOn) "Check-engine light is ON" else "Check-engine light is off",
+                                color = if (r.milOn) Bad else Good, fontSize = 15.sp)
+                        }
                         if (r.stored.isEmpty() && r.pending.isEmpty()) Text("No fault codes stored.", color = Ink2, fontSize = 12.sp)
                     }
                     val ex = explained
@@ -169,7 +182,8 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                         r.pending.forEach { CodeCard(it, pending = true) }
                     }
                     if ((r.stored.isNotEmpty() || r.pending.isNotEmpty()) && explained == null) {
-                        Pill(if (explaining) "Asking AI…" else "Explain with AI", Modifier.fillMaxWidth().padding(bottom = 10.dp), enabled = !explaining) {
+                        Pill(if (explaining) "Asking AI…" else "Explain with AI", Modifier.fillMaxWidth().padding(bottom = 10.dp), enabled = !explaining,
+                            icon = Icons.Outlined.AutoAwesome) {
                             explaining = true; error = null
                             scope.launch {
                                 try { explained = AiFeatures.explainCodes(ctx, r.stored, r.pending, r.milOn) } catch (e: Exception) { error = e.message }
@@ -184,10 +198,11 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                     Pill(if (busy) "Scanning…" else "Scan now", Modifier.weight(1f), enabled = connected && !busy) { read() }
                     Pill("Clear codes", Modifier.weight(1f), primary = false, enabled = connected && !busy) { confirmClear = true }
                 }
-                error?.let { Text(it, color = Bad, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
-                Text(
+                if (explaining) ThinkingDots("Reading the codes against your car's data…")
+                error?.let { ErrorLine(it) }
+                Footnote(
                     "Kia-specific codes (P1xxx) and airbag or body codes may need the dealer's scanner. A code tells you where to look, not always the faulty part.",
-                    fontSize = 11.sp, color = Ink3, lineHeight = 16.sp, modifier = Modifier.padding(top = 16.dp),
+                    Modifier.padding(top = 16.dp),
                 )
             }
         }
@@ -196,7 +211,6 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            containerColor = Card,
             title = { Text("Clear fault codes?", color = Ink) },
             text = {
                 Text("This turns off the check-engine light but doesn't fix anything. It also resets emission readiness monitors, so don't do it right before a PUC test.",
@@ -222,7 +236,7 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
 
 @Composable
 private fun CodeCard(code: String, pending: Boolean) {
-    LuxCard(accent = Bad.copy(alpha = 0.35f), onClick = {}) {
+    LuxCard(accent = Bad.copy(alpha = 0.35f)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(code, fontFamily = Display, fontSize = 15.sp, letterSpacing = 1.5.sp, color = Bad)
             Eyebrow(if (pending) "Pending" else "Stored", color = if (pending) Warn else Bad)
@@ -235,7 +249,7 @@ private fun CodeCard(code: String, pending: Boolean) {
 private fun ExplainedCode(o: org.json.JSONObject) {
     val urgency = o.optString("urgency")
     val col: Color = urgencyColor(urgency)
-    LuxCard(accent = col.copy(alpha = 0.4f), onClick = {}) {
+    LuxCard(accent = col.copy(alpha = 0.4f)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(o.optString("code"), fontFamily = Display, fontSize = 15.sp, letterSpacing = 1.5.sp, color = col)
             Eyebrow(when (urgency) { "stop" -> "Stop driving"; "soon" -> "Fix soon"; else -> "Next service" }, color = col)

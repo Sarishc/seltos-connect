@@ -27,12 +27,35 @@ CODES = {"items": [
 ]}
 
 
+LIGHTS = {"lights": [{"name": "MOCK: Check-engine light", "color": "amber", "meaning": "The engine computer has logged a fault.",
+                       "urgency": "soon", "action": "Scan the codes on the Health tab."}],
+          "note": "MOCK note: the photo is a test image."}
+DOC = {"type": "fuel_bill", "date": None, "expiry_date": None, "amount_inr": 3200, "litres": 31.5,
+       "price_per_litre": 101.6, "odometer_km": 8600, "provider": "MOCK Pump", "summary": "MOCK fuel receipt from MOCK Pump"}
+AUDIT = {"workshop": "MOCK Motors", "date": None, "odometer_on_bill": None,
+         "items": [{"item": "Engine oil and filter", "amount_inr": 2400, "verdict": "needed", "reason": "Due every 10,000 km / 1 year."},
+                   {"item": "Engine flush", "amount_inr": 900, "verdict": "upsell", "reason": "MOCK upsell: not in the schedule."}],
+         "total_inr": 3300, "possible_savings_inr": 900, "summary": "MOCK audit: question the engine flush.",
+         "questions_to_ask": ["Why is an engine flush needed?"]}
+NOISE = {"heard": "MOCK noise: a faint rattle", "likely_causes": [{"cause": "Loose heat shield", "likelihood": "medium",
+         "how_to_check": "Tap the exhaust heat shield when cold."}], "urgency": "monitor",
+         "advice": "Get it checked at the next service.", "confidence_note": "Phone recordings are noisy."}
+
+
 def reply_text(prompt):
     if "Fault codes read from the car" in prompt:
         return json.dumps(CODES)
     if "Coach the owner" in prompt:
         return "MOCK COACH: Smooth trip. Ease off earlier before stops to gain about 0.5 km/l."
-    return "MOCK REPLY: Your Seltos looks healthy in the data I was sent."
+    if "instrument cluster" in prompt:
+        return json.dumps(LIGHTS)
+    if "Read this car-related document" in prompt:
+        return json.dumps(DOC)
+    if "service invoice / estimate" in prompt:
+        return json.dumps(AUDIT)
+    if "recording of a noise" in prompt:
+        return json.dumps(NOISE)
+    return "MOCK REPLY: Your Seltos looks **healthy** in the data I was sent.\n- Battery normal\n- No stored codes"
 
 
 class H(BaseHTTPRequestHandler):
