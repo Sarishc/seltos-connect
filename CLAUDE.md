@@ -9,6 +9,7 @@ phone GPS for trips/parking, Gemini API for AI features. All data stays on the p
 - Requirements: JDK 17 and the Android SDK (platform 35). Android Studio provides both;
   otherwise set `ANDROID_HOME` (or `sdk.dir` in `local.properties`).
 - `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`
+- `./gradlew testDebugUnitTest` → JVM unit tests in `app/src/test` (OBD parsing, fuel/battery/health maths). ELM327 reply fixtures are in `obd/ElmReplies.kt`.
 - CI: `.github/workflows/build.yml` builds, runs an emulator smoke test, and publishes the APK as a GitHub Release.
 
 ## Run
