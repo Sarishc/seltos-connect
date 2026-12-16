@@ -77,7 +77,7 @@ pick_photo() {
 # ---------- setup ----------
 python3 "$HERE/mock_gemini.py" "$PWD/$OUT/mock_gemini.log" $PORT &
 MOCK=$!
-trap 'kill $MOCK 2>/dev/null; [ -n "${LAUNCHER:-}" ] && adb shell pm enable "$LAUNCHER" >/dev/null 2>&1' EXIT
+trap 'kill $MOCK 2>/dev/null' EXIT
 adb reverse tcp:$PORT tcp:$PORT
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_CONNECT POST_NOTIFICATIONS RECORD_AUDIO; do
@@ -87,10 +87,6 @@ done
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-# The CI emulator's launcher sometimes freezes and shows "isn't responding" over the app; we only run our own app,
-# so turn the launcher off for the test (re-enabled at the end).
-LAUNCHER=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1 | cut -d/ -f1 | tr -d '\r')
-[ -n "$LAUNCHER" ] && [ "$LAUNCHER" != "android" ] && adb shell pm disable-user --user 0 "$LAUNCHER" >/dev/null 2>&1 && echo "  launcher $LAUNCHER disabled for the test"
 adb logcat -c
 
 # ---------- 1. AI without a key (error path), simulated dongle starts linking ----------
@@ -211,6 +207,7 @@ adb shell content call --uri content://media --method scan_volume --arg external
 rm -f $OUT/_gallery.png
 sleep 2
 log "== AI photo tools (mock Gemini)"
+nav Live; nav AI   # switching tabs always lands on the AI home page
 if tap "^Read a warning light"; then
   tap "^From gallery$" && pick_photo && expect "MOCK: Check-engine light" 15 "Warning-light scan shows the (mock) result"
   shot ai_lights_result; back
