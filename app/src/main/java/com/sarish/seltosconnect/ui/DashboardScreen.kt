@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -77,7 +78,7 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         // ---- Name and one status line ----
         Reveal(0) {
             Column {
-                Text("Seltos", color = Ink, fontSize = 32.sp, fontWeight = FontWeight(500), letterSpacing = (-0.3).sp)
+                Text("Seltos", color = Ink, fontSize = 34.sp, fontWeight = FontWeight(400), letterSpacing = (-0.5).sp)
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (status == ObdStatus.CONNECTED || status == ObdStatus.CONNECTING) {
                         PulseDot(if (connected) Good else Warn, true)
@@ -88,9 +89,17 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
             }
         }
 
-        // ---- The car, centred ----
+        // ---- The car: large and edge to edge, like a studio shot ----
         Reveal(1) {
-            CarHero(caption = null, height = 210.dp)
+            Box(Modifier.layout { m, c ->
+                // ignore the page's side padding so the car can use the full screen width
+                val bleed = 24.dp.roundToPx()
+                val w = c.maxWidth + 2 * bleed
+                val pl = m.measure(c.copy(minWidth = w, maxWidth = w))
+                layout(c.maxWidth, pl.height) { pl.place(-bleed, 0) }
+            }) {
+                CarHero(caption = null, height = 250.dp)
+            }
         }
 
         // ---- One row of quiet icon controls (each does something real) ----

@@ -132,7 +132,7 @@ fun CarHero(caption: String?, height: Dp = 200.dp) {
         val image = bmp
         if (image != null) {
             Box(
-                Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(20.dp))
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(height).clip(RoundedCornerShape(20.dp))
                     .combinedClickable(onClick = {}, onLongClick = pick)
                     .drawBehind {
                         drawRect(Brush.radialGradient(listOf(Ice.copy(alpha = 0.14f), Color.Transparent),
@@ -148,7 +148,7 @@ fun CarHero(caption: String?, height: Dp = 200.dp) {
             Box(Modifier.fillMaxWidth().height(height)) {
                 StudioCar(Modifier.fillMaxSize())
                 Box(
-                    Modifier.align(Alignment.TopEnd).size(40.dp).clip(CircleShape)
+                    Modifier.align(Alignment.TopEnd).padding(end = 16.dp).size(40.dp).clip(CircleShape)
                         .combinedClickable(onClick = pick),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -365,15 +365,15 @@ fun StudioCar(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(1100, easing = Motion.Decelerate)) }
     Canvas(modifier.clipToBounds().semantics { contentDescription = "Your Seltos" }) {
         val e = enter.value
-        val w = minOf(size.width * 0.96f, size.height * 0.72f * car.width / car.height)
+        val w = minOf(size.width * 0.94f, size.height * 0.62f * car.width / car.height)
         val h = w * car.height / car.width
         val left = (size.width - w) / 2 + (1f - e) * size.width * 0.05f
-        val top = size.height * 0.70f - h
+        val top = size.height * 0.72f - h
         val floorY = top + h * 0.985f
         val cx = left + w / 2
 
         // backdrop light behind the car, so black paint reads against the dark page
-        drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f * e), Color.Transparent), center = Offset(cx, top + h * 0.55f), radius = w * 0.62f),
+        drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.13f * e), Color.Transparent), center = Offset(cx, top + h * 0.55f), radius = w * 0.62f),
             topLeft = Offset(cx - w * 0.7f, top - h * 0.25f), size = Size(w * 1.4f, h * 1.4f))
         // light pool on the floor
         drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.09f * e), Color.Transparent), center = Offset(cx, floorY), radius = w * 0.55f),
