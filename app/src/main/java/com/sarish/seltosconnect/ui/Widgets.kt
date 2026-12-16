@@ -136,14 +136,12 @@ fun CarHero(caption: String?, height: Dp = 200.dp) {
             // No photo yet: show the studio render, with a small chip to add your own photo
             Box(Modifier.fillMaxWidth().height(height)) {
                 CarRender(Modifier.fillMaxSize())
-                Row(
-                    Modifier.align(Alignment.TopEnd).clip(CircleShape)
-                        .background(CardTop, CircleShape).border(1.dp, Line, CircleShape)
-                        .combinedClickable(onClick = pick).padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(40.dp).clip(CircleShape)
+                        .combinedClickable(onClick = pick),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.AddAPhoto, contentDescription = null, tint = IceLight, modifier = Modifier.size(14.dp))
-                    Text("  Your photo", color = IceLight, fontSize = 11.sp)
+                    Icon(Icons.Outlined.AddAPhoto, contentDescription = "Use your own car photo", tint = Ink3, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -403,7 +401,7 @@ fun CarRender(modifier: Modifier = Modifier) {
             drawRect(Color(0xFF1A1C21), topLeft = Offset(ox, oy + 0.292f * u), size = Size(u, 0.06f * u), alpha = fade)
             // moving studio light across the paint
             val bx = ox + sweep * u
-            drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.33f), Color.Transparent),
+            drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent),
                 start = Offset(bx - 0.12f * u, oy), end = Offset(bx + 0.02f * u, oy + 0.35f * u)), topLeft = Offset(ox, oy), size = Size(u, 0.42f * u))
             // shoulder crease highlight
             drawLine(Color.White.copy(alpha = 0.55f * fade), p(0.06f, 0.185f), p(0.93f, 0.215f), strokeWidth = 0.0035f * u)

@@ -10,16 +10,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.BluetoothConnected
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.DeviceThermostat
+import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Route
@@ -63,108 +63,72 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         odo?.let { o -> Store.reminders(ctx).mapNotNull { it.dueKm }.filter { it > o }.minOrNull()?.let { it - o } }
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp)) {
+    val fuel = remember(changes) { Store.fuel(ctx) }
+    val statusLine = buildString {
+        append(when (status) {
+            ObdStatus.CONNECTED -> if ((live.rpm ?: 0) > 0) "OBD linked · engine running" else "OBD linked"
+            ObdStatus.CONNECTING -> "Linking to OBD"
+            else -> parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" } ?: "Offline"
+        })
+        odo?.let { append(" · ${"%,d".format(it)} km") }
+    }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 22.dp)) {
+        // ---- Name and one status line ----
         Reveal(0) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Eyebrow(greeting, color = Ink3)
-                    Spacer(Modifier.height(6.dp))
-                    Wordmark("SELTOS", size = 20.sp, color = Ink)
+            Column {
+                Text("Seltos", color = Ink, fontSize = 32.sp, fontWeight = FontWeight(500), letterSpacing = (-0.3).sp)
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (status == ObdStatus.CONNECTED || status == ObdStatus.CONNECTING) {
+                        PulseDot(if (connected) Good else Warn, true)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(statusLine, color = Ink2, fontSize = 14.sp)
                 }
-                StatusChip(
-                    when (status) { ObdStatus.CONNECTED -> "OBD linked"; ObdStatus.CONNECTING -> "Linking"; else -> "Offline" },
-                    when (status) { ObdStatus.CONNECTED -> Good; ObdStatus.CONNECTING -> Warn; ObdStatus.ERROR -> Bad; else -> Ink3 },
-                    pulsing = status == ObdStatus.CONNECTED || status == ObdStatus.CONNECTING,
-                )
             }
         }
 
-        // ---- Hero figure: the odometer, big and thin, with a gold line to the next service ----
+        // ---- The car, centred ----
         Reveal(1) {
-            HeroFigure(
-                value = odo?.let { "%,d".format(it) } ?: "--",
-                unit = "km",
-                caption = when {
-                    odo == null -> "Set your odometer"
-                    nextKm != null -> "Next service in ${"%,d".format(nextKm)} km"
-                    else -> "Odometer · HTK(O) ${Store.carEngine(ctx).substringBefore(",")}"
-                },
-                progress = nextKm?.let { 1f - (it / 10_000f).coerceIn(0f, 1f) },
-                onClick = { goTo(3) },
-                modifier = Modifier.padding(top = 18.dp),
-            )
+            CarHero(caption = null, height = 210.dp)
         }
 
+        // ---- One row of quiet icon controls (each does something real) ----
         Reveal(2) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CarHero(caption = null, height = 190.dp)
-                GlassStatus(
-                    text = when {
-                        connected -> "Engine data live"
-                        parking != null -> "Parked ${DateUtils.getRelativeTimeSpanString(parking.time)}"
-                        else -> "Ready"
-                    },
-                    color = if (connected) Good else Ice,
-                    onClick = if (parking != null) ({ goTo(2) }) else null,
-                )
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                QuickAction(if (connected) Icons.Outlined.BluetoothConnected else Icons.Outlined.Bluetooth,
+                    if (connected) "Disconnect OBD" else "Link OBD dongle", active = connected) {
+                    when {
+                        connected || status == ObdStatus.CONNECTING -> obd.disconnect()
+                        dongle != null -> obd.connect(dongle)
+                        else -> picking = true
+                    }
+                }
+                QuickAction(Icons.Outlined.MonitorHeart, "Health scan") { goTo(1) }
+                QuickAction(Icons.Outlined.NearMe, "Find my car") { goTo(2) }
+                QuickAction(Icons.Outlined.AutoAwesome, "Ask AI") { goTo(4) }
             }
         }
 
-        // ---- Vehicle status strip, like a connected-car app's status row (only what OBD can really read) ----
+        // ---- The list: thin icons, plain words, lots of air ----
         Reveal(3) {
-            val alerts = remember(changes) { Store.alerts(ctx).size }
-            LuxCard(Modifier.padding(top = 14.dp), padding = 14.dp) {
-                Row(Modifier.fillMaxWidth()) {
-                    StatusCell(Icons.Outlined.PowerSettingsNew, "Engine",
-                        when { !connected -> "--"; (live.rpm ?: 0) > 0 -> "Running"; else -> "Off" },
-                        if (connected && (live.rpm ?: 0) > 0) Good else Ink, Modifier.weight(1f))
-                    StatusCell(Icons.Outlined.BatteryChargingFull, "Battery",
-                        live.batteryV?.let { "%.1f V".format(it) } ?: "--",
-                        live.batteryV?.let { if (it < 12.0) Bad else Ink } ?: Ink, Modifier.weight(1f))
-                    StatusCell(Icons.Outlined.DeviceThermostat, "Coolant",
-                        live.coolantC?.let { "$it°C" } ?: "--",
-                        if ((live.coolantC ?: 0) >= 105) Bad else Ink, Modifier.weight(1f))
-                    StatusCell(Icons.Outlined.ReportProblem, "Alerts",
-                        if (alerts == 0) "None" else "$alerts", if (alerts == 0) Good else Warn, Modifier.weight(1f))
-                }
+            Column(Modifier.padding(top = 10.dp)) {
+                MenuRow(Icons.Outlined.MonitorHeart, "Health", "Score, fault codes and systems") { goTo(1) }
+                MenuRow(Icons.Outlined.LocationOn, "Location",
+                    parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" } ?: "Save where you park") { goTo(2) }
+                MenuRow(Icons.Outlined.Route, "Trips", "Journeys, routes and AI coaching") { goTo(2) }
+                MenuRow(Icons.Outlined.LocalGasStation, "Fuel",
+                    fuel.maxByOrNull { it.time }?.let { "Last fill ${"%.1f".format(it.litres)} L" } ?: "Log fill-ups, see km/l") { goTo(2) }
+                MenuRow(Icons.Outlined.Build, "Service",
+                    nextKm?.let { "Next service in ${"%,d".format(it)} km" } ?: "Service, insurance and PUC") { goTo(3) }
+                MenuRow(Icons.Outlined.AutoAwesome, "Assistant", "Ask anything about your car") { goTo(4) }
             }
         }
 
-        // ---- Controls: round glass buttons ----
-        Reveal(3) {
-            Column {
-                SectionHeader("Controls")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    QuickAction(Icons.Outlined.MonitorHeart, "Scan") { goTo(1) }
-                    QuickAction(Icons.Outlined.NearMe, "Find car") { goTo(2) }
-                    QuickAction(Icons.Outlined.Route, "Journeys") { goTo(2) }
-                    QuickAction(Icons.Outlined.Build, "Servicing") { goTo(3) }
-                    QuickAction(Icons.Outlined.AutoAwesome, "Ask AI") { goTo(4) }
-                }
-            }
-        }
-
-        // ---- Vehicle management menu ----
-        Reveal(4) {
-            Column {
-                SectionHeader("Vehicle management")
-                LuxCard(padding = 8.dp) {
-                    MenuRow(Icons.Outlined.MonitorHeart, "Vehicle diagnostics", "Health score, fault codes, systems") { goTo(1) }
-                    Hairline()
-                    MenuRow(Icons.Outlined.Route, "Driving info", "Journeys, efficiency and AI coaching") { goTo(2) }
-                    Hairline()
-                    MenuRow(Icons.Outlined.LocationOn, "Find my car",
-                        parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" } ?: "Save where you parked") { goTo(2) }
-                    Hairline()
-                    MenuRow(Icons.Outlined.Build, "Maintenance",
-                        nextKm?.let { "Next service in ${"%,d".format(it)} km" } ?: "Service, insurance and PUC") { goTo(3) }
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
+        Reveal(4) { SectionHeader("Live data") }
 
         // ---- Instrument cluster: rev ring and speed, like the car's own dials ----
-        Reveal(4) {
+        Reveal(5) {
             LuxCard(padding = 18.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     RingGauge(
@@ -182,8 +146,7 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         }
 
         Reveal(5) {
-            Column {
-                SectionHeader("Vitals")
+            Column(Modifier.padding(top = 4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Tile(Modifier.weight(1f), "Coolant", live.coolantC?.toString(), "°C", warn = (live.coolantC ?: 0) >= 105)
                     Tile(Modifier.weight(1f), "Battery", live.batteryV?.let { "%.1f".format(it) }, "V", warn = live.batteryV?.let { it < 12.0 } ?: false)

@@ -106,39 +106,36 @@ import androidx.compose.ui.unit.sp
 import com.sarish.seltosconnect.R
 
 // ---------------------------------------------------------------------------
-// "Graphite and Champagne" palette, v4: near-black graphite, a dusky slate-blue sky at the top
-// of each page (where the car sits), frosted glass surfaces and champagne-gold accents.
-// Surfaces are translucent white over the page gradient, so cards read as frosted glass.
-// (Names kept from v1 "Obsidian and Ice": `Ice` is now the gold accent.)
+// "Minimal" palette, v5: a flat, near-black page in the spirit of today's minimalist EV apps.
+// No gradients or glow on surfaces; grey type in three steps, one calm blue for actions.
+// (Names kept from v1 "Obsidian and Ice": `Ice` is now the action blue.)
 // ---------------------------------------------------------------------------
-val Bg = Color(0xFF0B0C0F)
-/** Top of the page gradient: dusk sky behind the car. */
-val BgTop = Color(0xFF3A4458)
-val BgMid = Color(0xFF181B22)
-val NavBg = Color(0xFF17181D)
-/** Glass: bottom and top of a card's gradient (translucent white). */
-val Card = Color(0x0DFFFFFF)
-val CardTop = Color(0x1CFFFFFF)
-val CardPressed = Color(0x2EFFFFFF)
+val Bg = Color(0xFF151619)
+val BgTop = Color(0xFF151619)
+val BgMid = Color(0xFF151619)
+val NavBg = Color(0xFF151619)
+/** Flat raised surface. Card and CardTop match so cards read as solid, not glass. */
+val Card = Color(0xFF1E1F23)
+val CardTop = Color(0xFF1E1F23)
+val CardPressed = Color(0xFF2A2B30)
 /** Opaque surface for dialogs and sheets. */
-val Sheet = Color(0xFF1D1F26)
-val Line = Color(0x1FFFFFFF)
-/** The lit top edge of glass: a bevel highlight. */
-val LineHi = Color(0x4DFFFFFF)
-val Divider = Color(0x17FFFFFF)
-val Outline = Color(0x40FFFFFF)
-/** Champagne gold: the one accent colour (primary buttons, key numbers, active states). */
-val Ice = Color(0xFFE6C88E)
-val IceLight = Color(0xFFF6E7C6)
-val IceDeep = Color(0xFFB8935A)
-/** Cool slate blue used only in the page's light blooms and the studio floor. */
-val Bloom = Color(0xFF7D93C4)
-val Ink = Color(0xFFF4F3F0)
-val Ink2 = Color(0xFFB4B6BD)
-val Ink3 = Color(0xFF7F838D)
-val Good = Color(0xFF7ED9A6)
-val Warn = Color(0xFFF2B35E)
-val Bad = Color(0xFFFF5A5F)
+val Sheet = Color(0xFF202125)
+val Line = Color(0x12FFFFFF)
+val LineHi = Color(0x12FFFFFF)
+val Divider = Color(0x12FFFFFF)
+val Outline = Color(0x2EFFFFFF)
+/** The one action colour: primary buttons, links, active states. */
+val Ice = Color(0xFF5A8CF0)
+val IceLight = Color(0xFF8DB1F6)
+val IceDeep = Color(0xFF3F6FD8)
+/** Neutral grey used only for the soft floor light under the car. */
+val Bloom = Color(0xFF9AA0AA)
+val Ink = Color(0xFFF2F2F2)
+val Ink2 = Color(0xFFA2A5AB)
+val Ink3 = Color(0xFF6C7078)
+val Good = Color(0xFF5FCB8C)
+val Warn = Color(0xFFF0B04F)
+val Bad = Color(0xFFF0545A)
 
 // Older names, kept so every screen shares one palette
 val KiaRed = Bad
@@ -225,15 +222,11 @@ fun SeltosTheme(content: @Composable () -> Unit) {
  * magenta lower left), like studio lights on a showroom wall. Drawn once behind the whole app.
  */
 fun Modifier.ambientBackground(): Modifier = drawBehind {
-    // dusk sky fading into graphite, with a cool bloom behind the car and a faint warm one low down
-    drawRect(Brush.verticalGradient(0f to BgTop, 0.32f to Color(0xFF232833), 0.55f to BgMid, 1f to Bg))
+    // flat page; only a whisper of light where the car sits
+    drawRect(Bg)
     drawRect(
-        Brush.radialGradient(listOf(Bloom.copy(alpha = 0.22f), Color.Transparent),
-            center = Offset(size.width * 0.6f, size.height * 0.12f), radius = size.width * 0.95f),
-    )
-    drawRect(
-        Brush.radialGradient(listOf(Ice.copy(alpha = 0.06f), Color.Transparent),
-            center = Offset(size.width * 0.1f, size.height * 0.85f), radius = size.width * 0.9f),
+        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.035f), Color.Transparent),
+            center = Offset(size.width * 0.5f, size.height * 0.28f), radius = size.width * 0.8f),
     )
 }
 
@@ -241,16 +234,16 @@ fun Modifier.ambientBackground(): Modifier = drawBehind {
 // Building blocks
 // ---------------------------------------------------------------------------
 
-/** Small tracked capitals above a heading or value. */
+/** Small quiet label above a heading or value. */
 @Composable
 fun Eyebrow(text: String, color: Color = Ink2, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), modifier = modifier, color = color, fontSize = 10.sp, letterSpacing = 2.4.sp, fontWeight = FontWeight(500))
+    Text(text, modifier = modifier, color = color, fontSize = 12.sp, letterSpacing = 0.1.sp)
 }
 
 /** Large, light, airy heading. */
 @Composable
-fun DisplayTitle(text: String, size: TextUnit = 30.sp) {
-    Text(text, fontFamily = Body, fontSize = size, fontWeight = FontWeight(300), letterSpacing = (-0.3).sp, lineHeight = (size.value * 1.15f).sp, color = Ink)
+fun DisplayTitle(text: String, size: TextUnit = 28.sp) {
+    Text(text, fontFamily = Body, fontSize = size, fontWeight = FontWeight(500), letterSpacing = (-0.2).sp, lineHeight = (size.value * 1.15f).sp, color = Ink)
 }
 
 /** The wide automotive wordmark, used small. */
@@ -263,14 +256,10 @@ fun Wordmark(text: String, size: TextUnit = 12.sp, color: Color = Ink2) {
 @Composable
 fun ScreenTitle(eyebrow: String, title: String, subtitle: String? = null) {
     Column(Modifier.padding(bottom = 20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(14.dp).height(1.5.dp).background(Ice, CircleShape))
-            Spacer(Modifier.width(10.dp))
-            Eyebrow(eyebrow)
-        }
-        Spacer(Modifier.height(10.dp))
+        Eyebrow(eyebrow, color = Ink3)
+        Spacer(Modifier.height(4.dp))
         DisplayTitle(title)
-        if (subtitle != null) Text(subtitle, color = Ink2, fontSize = 12.sp, letterSpacing = 0.4.sp, modifier = Modifier.padding(top = 6.dp))
+        if (subtitle != null) Text(subtitle, color = Ink2, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -278,9 +267,7 @@ fun ScreenTitle(eyebrow: String, title: String, subtitle: String? = null) {
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(top = 22.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight(500), letterSpacing = 0.1.sp)
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(Line, Color.Transparent))))
+        Text(title, color = Ink2, fontSize = 14.sp, fontWeight = FontWeight(500), modifier = Modifier.weight(1f))
         if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }
     }
 }
@@ -342,68 +329,53 @@ fun GlassStatus(text: String, color: Color = Ice, onClick: (() -> Unit)? = null)
 }
 
 /**
- * A quick control: a round frosted-glass button with a line icon and a label under it.
- * Springs down when pressed, lights its rim in gold on hover or press.
+ * A quick control: one thin line icon, no label (the label is its spoken description), in a
+ * round touch area that shows a faint disc on hover or press. Several sit in one quiet row.
  */
 @Composable
-fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, active: Boolean = false, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val hovered by src.collectIsHoveredAsState()
     val haptic = LocalHapticFeedback.current
-    val hot = pressed || hovered
-    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, Motion.press(), label = "qaScale")
-    val rim by animateColorAsState(if (hot) Ice.copy(alpha = 0.8f) else LineHi, Motion.glide(), label = "qaRim")
-    val tint by animateColorAsState(if (hot) Ice else Ink, Motion.glide(), label = "qaTint")
-    Column(
+    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, Motion.press(), label = "qaScale")
+    val disc by animateColorAsState(if (pressed || hovered) CardPressed else Color.Transparent, Motion.glide(), label = "qaDisc")
+    val tint by animateColorAsState(if (active) Ice else if (hovered) Ink else Ink2, Motion.glide(), label = "qaTint")
+    Box(
         modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(interactionSource = src, indication = null, role = Role.Button) {
+            .size(56.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape)
+            .background(disc, CircleShape)
+            .clickable(interactionSource = src, indication = ripple(color = Color.White), role = Role.Button, onClickLabel = label) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
-            }
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .size(56.dp)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(CardTop, Card)), CircleShape)
-                .border(1.dp, Brush.verticalGradient(listOf(rim, Line)), CircleShape)
-                .indication(src, ripple(color = Ice)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        }
-        Text(label, color = Ink2, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
 
 /**
- * One row of a settings-style menu: icon badge, title, a short live subtitle and a chevron.
- * The whole row is the touch target, with ripple, a hover tint and a small nudge of the chevron.
+ * One row of the home list: a thin line icon, a title and a short live subtitle, lots of air.
+ * The whole row is the touch target, with ripple and a faint hover tint.
  */
 @Composable
-fun MenuRow(icon: ImageVector, title: String, subtitle: String, tint: Color = Ice, onClick: () -> Unit) {
+fun MenuRow(icon: ImageVector, title: String, subtitle: String?, tint: Color = Ink2, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
-    val pressed by src.collectIsPressedAsState()
-    val nudge by animateFloatAsState(if (hovered || pressed) 4f else 0f, Motion.press(), label = "chevron")
     val bg by animateColorAsState(if (hovered) Card else Color.Transparent, Motion.glide(), label = "rowBg")
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg)
-            .clickable(interactionSource = src, indication = ripple(color = Ice), role = Role.Button) { onClick() }
-            .padding(horizontal = 4.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg)
+            .clickable(interactionSource = src, indication = ripple(color = Color.White), role = Role.Button) { onClick() }
+            .padding(horizontal = 4.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBadge(icon, tint, 38.dp)
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight(500))
-            Text(subtitle, color = Ink2, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f).padding(start = 20.dp)) {
+            Text(title, color = Ink, fontSize = 16.sp)
+            if (subtitle != null) Text(subtitle, color = Ink3, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Ink3,
-            modifier = Modifier.graphicsLayer { translationX = nudge * density }.size(20.dp))
     }
 }
 
@@ -472,19 +444,19 @@ fun LuxCard(
     val pressed by src.collectIsPressedAsState()
     val hovered by src.collectIsHoveredAsState()
     val hot = tappable && (pressed || hovered)
-    val scale by animateFloatAsState(if (tappable && pressed) 0.975f else 1f, Motion.press(), label = "cardScale")
-    val lift by animateDpAsState(if (tappable && hovered && !pressed) (-2).dp else 0.dp, Motion.glide(), label = "cardLift")
+    val scale by animateFloatAsState(if (tappable && pressed) 0.985f else 1f, Motion.press(), label = "cardScale")
+    val lift by animateDpAsState(0.dp, Motion.glide(), label = "cardLift")
     val edge by animateColorAsState(if (hot) Ice.copy(alpha = 0.6f) else accent ?: Line, Motion.glide(), label = "cardEdge")
     val top by animateColorAsState(if (hot) CardPressed else CardTop, Motion.glide(), label = "cardTop")
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale; translationY = lift.toPx() }
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(top, Card)))
-            .border(BorderStroke(1.dp, Brush.verticalGradient(listOf(lerp(edge, LineHi, 0.75f), edge))), shape)
+            .background(top)
+            .then(if (accent != null) Modifier.border(1.dp, edge, shape) else Modifier)
             .then(
                 if (onClick != null) Modifier.clickable(interactionSource = src, indication = ripple(color = Ice), role = Role.Button, onClick = onClick)
                 else Modifier,
@@ -517,32 +489,27 @@ fun Pill(
     val hovered by src.collectIsHoveredAsState()
     val haptic = LocalHapticFeedback.current
     val hot = enabled && (pressed || hovered)
-    val scale by animateFloatAsState(if (enabled && pressed) 0.95f else 1f, Motion.press(), label = "pillScale")
-    val start by animateColorAsState(
-        when { !enabled -> Line; primary -> IceLight; hot -> Ice.copy(alpha = 0.12f); else -> Color.Transparent }, Motion.glide(), label = "pillA")
-    val end by animateColorAsState(
-        when { !enabled -> Line; primary && hot -> IceLight; primary -> Ice; hot -> Ice.copy(alpha = 0.12f); else -> Color.Transparent }, Motion.glide(), label = "pillB")
-    val edge by animateColorAsState(if (hot) Ice else Outline, Motion.glide(), label = "pillEdge")
-    val ink = when { !enabled -> Ink3; primary -> Bg; else -> Ink }
+    val scale by animateFloatAsState(if (enabled && pressed) 0.97f else 1f, Motion.press(), label = "pillScale")
+    val fill by animateColorAsState(
+        when { !enabled -> Card; primary && hot -> IceLight.copy(alpha = 0.92f); primary -> Ice; hot -> Color(0xFF34353B); else -> CardPressed },
+        Motion.glide(), label = "pillFill")
+    val ink = when { !enabled -> Ink3; else -> Color.White }
+    val shape = RoundedCornerShape(8.dp)
     Box(
         modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 46.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(CircleShape)
-            .background(Brush.horizontalGradient(listOf(start, end)), CircleShape)
-            .then(if (!primary && enabled) Modifier.border(1.dp, edge, CircleShape) else Modifier)
+            .clip(shape)
+            .background(fill, shape)
             .clickable(
-                interactionSource = src, indication = ripple(color = if (primary) Bg else Ice), enabled = enabled, role = Role.Button,
+                interactionSource = src, indication = ripple(color = Color.White), enabled = enabled, role = Role.Button,
             ) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
-            Text(
-                text.uppercase(), fontSize = 11.sp, letterSpacing = 1.5.sp, textAlign = TextAlign.Center,
-                fontWeight = FontWeight(if (primary) 600 else 500), color = ink,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(17.dp))
+            Text(text, fontSize = 14.sp, textAlign = TextAlign.Center, fontWeight = FontWeight(500), color = ink, maxLines = 1)
         }
     }
 }

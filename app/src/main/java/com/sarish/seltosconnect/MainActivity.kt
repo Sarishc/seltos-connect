@@ -76,6 +76,7 @@ import com.sarish.seltosconnect.ui.Ice
 import com.sarish.seltosconnect.ui.IceDeep
 import com.sarish.seltosconnect.ui.IceLight
 import com.sarish.seltosconnect.ui.Ink
+import com.sarish.seltosconnect.ui.Ink2
 import com.sarish.seltosconnect.ui.Ink3
 import com.sarish.seltosconnect.ui.Line
 import com.sarish.seltosconnect.ui.LineHi
@@ -161,35 +162,22 @@ private val tabs: List<Pair<String, ImageVector>> = listOf(
 )
 
 /**
- * Floating capsule nav. An ice "puck" glides under the active tab on a spring;
- * tabs ripple on touch, brighten under a hover pointer, and give a light haptic tick.
+ * Flat, minimal tab bar: thin icons and small labels, the active tab simply brighter.
+ * Tabs ripple on touch, brighten under a hover pointer, and give a light haptic tick.
  */
 @Composable
 private fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(30.dp)
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
-        BoxWithConstraints(
-            Modifier.fillMaxWidth()
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xF2202228), NavBg.copy(alpha = 0.98f))))
-                .border(1.dp, Brush.verticalGradient(listOf(LineHi, Line)), shape)
-                .padding(6.dp),
-        ) {
-            val slot = maxWidth / tabs.size
-            val x by animateDpAsState(slot * selected, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow), label = "navPuck")
-            // a short champagne line that glides under the active tab
-            Box(
-                Modifier.offset(x = x + slot / 2 - 11.dp, y = 60.dp).width(22.dp).height(2.dp)
-                    .background(Brush.horizontalGradient(listOf(IceDeep, IceLight, IceDeep)), RoundedCornerShape(1.dp)),
-            )
+    // flat bar on the page colour, divided by one hairline; the active tab is simply brighter
+    Column(Modifier.fillMaxWidth().background(NavBg).navigationBarsPadding()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 tabs.forEachIndexed { i, (label, icon) ->
                     val active = i == selected
                     val src = remember { MutableInteractionSource() }
                     val hovered by src.collectIsHoveredAsState()
-                    val color by animateColorAsState(if (active) Ice else if (hovered) Ink else Ink3, tween(Motion.MEDIUM), label = "navColor")
-                    val emblem = i == tabs.size / 2
+                    val color by animateColorAsState(if (active) Ink else if (hovered) Ink2 else Ink3, tween(Motion.MEDIUM), label = "navColor")
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -197,24 +185,13 @@ private fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
                             .weight(1f)
                             .height(58.dp)
                             .clip(RoundedCornerShape(24.dp))
-                            .selectable(active, interactionSource = src, indication = ripple(color = Ice), role = Role.Tab) {
+                            .selectable(active, interactionSource = src, indication = ripple(color = Color.White), role = Role.Tab) {
                                 if (!active) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) }
                             },
                     ) {
-                        if (emblem) {
-                            // the centre slot is the car itself: a gold-rimmed emblem
-                            Box(
-                                Modifier.size(34.dp).clip(CircleShape)
-                                    .background(Brush.radialGradient(listOf(CardPressed, NavBg)), CircleShape)
-                                    .border(1.5.dp, Brush.sweepGradient(listOf(IceLight, IceDeep, Ice, IceLight)), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(icon, contentDescription = null, tint = if (active) Ice else Ink, modifier = Modifier.size(18.dp)) }
-                            Text(label, color = color, fontSize = 10.sp, fontWeight = FontWeight(if (active) 600 else 400), modifier = Modifier.padding(top = 2.dp))
-                        } else {
-                            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-                            Text(label, color = color, fontSize = 10.sp, letterSpacing = 0.2.sp,
-                                fontWeight = FontWeight(if (active) 600 else 400), modifier = Modifier.padding(top = 5.dp))
-                        }
+                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                        Text(label, color = color, fontSize = 10.sp, letterSpacing = 0.2.sp,
+                            fontWeight = FontWeight(if (active) 600 else 400), modifier = Modifier.padding(top = 5.dp))
                     }
                 }
             }
