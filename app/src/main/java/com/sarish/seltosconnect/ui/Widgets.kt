@@ -59,6 +59,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
@@ -361,7 +363,7 @@ fun StudioCar(modifier: Modifier = Modifier) {
     val sweep by t.animateFloat(-0.5f, 1.5f, infiniteRepeatable(tween(6500, easing = LinearEasing), RepeatMode.Restart), label = "carSweep")
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(1100, easing = Motion.Decelerate)) }
-    Canvas(modifier.semantics { contentDescription = "Your Seltos" }) {
+    Canvas(modifier.clipToBounds().semantics { contentDescription = "Your Seltos" }) {
         val e = enter.value
         val w = minOf(size.width * 0.96f, size.height * 0.72f * car.width / car.height)
         val h = w * car.height / car.width
@@ -376,13 +378,21 @@ fun StudioCar(modifier: Modifier = Modifier) {
         // light pool on the floor
         drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.09f * e), Color.Transparent), center = Offset(cx, floorY), radius = w * 0.55f),
             topLeft = Offset(cx - w * 0.62f, floorY - h * 0.16f), size = Size(w * 1.24f, h * 0.32f))
-        // faint mirror reflection, fading out downwards
-        withTransform({ scale(1f, -1f, pivot = Offset(0f, floorY)) }) {
-            drawImage(car, dstOffset = IntOffset(left.toInt(), (floorY - h).toInt()), dstSize = IntSize(w.toInt(), h.toInt()),
-                alpha = 0.16f * e, filterQuality = FilterQuality.Medium)
+        // faint mirror reflection that fades to nothing, kept inside the hero's bounds
+        val reflEnd = minOf(size.height, floorY + h * 0.42f)
+        if (reflEnd > floorY + 1f) {
+            val band = Rect(0f, floorY, size.width, reflEnd)
+            drawIntoCanvas { it.saveLayer(band, Paint()) }
+            clipRect(band.left, band.top, band.right, band.bottom) {
+                withTransform({ scale(1f, -1f, pivot = Offset(0f, floorY)) }) {
+                    drawImage(car, dstOffset = IntOffset(left.toInt(), (floorY - h).toInt()), dstSize = IntSize(w.toInt(), h.toInt()),
+                        alpha = 0.14f * e, filterQuality = FilterQuality.Medium)
+                }
+                drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = floorY, endY = reflEnd),
+                    topLeft = band.topLeft, size = band.size, blendMode = BlendMode.DstIn)
+            }
+            drawIntoCanvas { it.restore() }
         }
-        drawRect(Brush.verticalGradient(listOf(Bg.copy(alpha = 0.55f), Bg), startY = floorY, endY = floorY + h * 0.45f),
-            topLeft = Offset(0f, floorY), size = Size(size.width, size.height - floorY))
         // contact shadow under the tyres
         drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.85f * e), Color.Transparent), center = Offset(cx, floorY), radius = w * 0.5f),
             topLeft = Offset(left + w * 0.02f, floorY - h * 0.035f), size = Size(w * 0.96f, h * 0.07f))
