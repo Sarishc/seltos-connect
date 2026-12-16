@@ -174,8 +174,8 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
                     if (lastRoute.size >= 2) RouteSketch(lastRoute, lastTrip?.stops ?: emptyList(), Modifier.fillMaxSize(), background = Color.Transparent)
                     else MiniMap(Modifier.fillMaxSize())
                 }
-                PictureTile(Modifier.weight(1f), "Service",
-                    overdue?.let { "${it.title} due" } ?: nextKm?.let { "In ${"%,d".format(it)} km" } ?: "Nothing due",
+                PictureTile(Modifier.weight(1f), if (overdue != null) "Service due" else "Service",
+                    overdue?.title ?: nextKm?.let { "In ${"%,d".format(it)} km" } ?: "Nothing due",
                     onClick = { goTo(3) }, warn = overdue != null) {
                     Box(Modifier.fillMaxSize().padding(14.dp), contentAlignment = Alignment.TopEnd) {
                         Icon(if (overdue != null) Icons.Outlined.ReportProblem else Icons.Outlined.Build, null,

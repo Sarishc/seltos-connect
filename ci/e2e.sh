@@ -163,7 +163,10 @@ print(("PASS" if any(x.lower().startswith("efficiency (est") for x in t) else "F
 PY
 # Each Live reading must be one the real engine produced in this part of the recording.
 NOWREC=$(( ($(date +%s) - REPLAY_T0) * 4 ))
-COOL=$(value_after Coolant); BATT=$(value_after Battery); LOAD=$(value_after "Engine load")
+COOL=$(value_after Coolant); BATT=$(value_after Battery)
+# the engine-load tile is the last row: scroll a little further to bring it on screen
+adb shell input swipe 540 1500 540 1000 400; sleep 2.5
+LOAD=$(value_after "Engine load")
 python3 - ci/testdata/etios_drive_replay.csv $NOWREC "$COOL" "$BATT" "$LOAD" <<'PY' | tee -a $OUT/results.txt
 import csv, sys
 rows = list(csv.DictReader(open(sys.argv[1]))); now = int(sys.argv[2])
