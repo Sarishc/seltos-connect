@@ -29,8 +29,8 @@ phone GPS for trips/parking, Gemini API for AI features. All data stays on the p
 - `location/` — trip foreground service, car-Bluetooth receiver (auto parking / auto trips); pure Kotlin trip logic after
   Traccar's: `TrackFilter` (GPS clean-up), `TripSegmenter` (stops, which trips to keep), `Route.kt` (route thinning, storage, GPX)
 - `reminders/` — `ReminderWorker` (daily due-soon/overdue notifications); `Notify.kt` at the package root
-- `ui/` — `Theme.kt` (Obsidian & Ice palette, `Motion` curves/timings, Michroma + Inter, and the components: LuxCard, Pill, ChoiceChip/ChipGroup,
-  SectionHeader, RollingText/Metric, RoundIconButton, BackHeader, ThinkingDots, Reveal), `Widgets.kt` (gauges, hero, maps), one file per screen
+- `ui/` — `Theme.kt` (Graphite & Champagne palette, `Motion` curves/timings, Michroma + Inter, and the components: LuxCard, Pill, ChoiceChip/ChipGroup, HeroFigure, GlassStatus, QuickAction,
+  SectionHeader, RollingText/Metric, RoundIconButton, BackHeader, ThinkingDots, Reveal), `Widgets.kt` (gauges, hero, maps, `CarRender` and `CarTopView` car artwork drawn in code), one file per screen
   (tab 3 "Service" is `RemindersScreen.kt`). The nav bar and tab transitions are in `MainActivity.kt`.
 - `data/Store.kt` — all persistence (trip routes are files in `files/routes/<trip id>.csv`); `data/DemoData.kt` — sample data
 

@@ -1,8 +1,8 @@
 <resources>
     <!-- Status bar matches the top of the app's page gradient (BgTop), nav bar its bottom (Bg). -->
     <style name="Theme.SeltosConnect" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#FF0B1118</item>
-        <item name="android:navigationBarColor">#FF05070A</item>
-        <item name="android:windowBackground">#FF05070A</item>
+        <item name="android:statusBarColor">#FF3A4458</item>
+        <item name="android:navigationBarColor">#FF0B0C0F</item>
+        <item name="android:windowBackground">#FF0B0C0F</item>
     </style>
 </resources>

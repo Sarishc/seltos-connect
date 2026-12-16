@@ -43,7 +43,8 @@ tap() {
   local re="$1"; shift
   for _ in 0 1 2 3 4; do
     local xy; xy=$(find_xy "$re" "$@") && { adb shell input tap $xy; sleep 1.5; return 0; }
-    adb shell input swipe 540 1600 540 900 300; sleep 1
+    # let the fling settle: a tap on a list that is still moving only stops it
+    adb shell input swipe 540 1600 540 900 300; sleep 2.5
   done
   echo "  could not find /$re/"; return 1
 }
@@ -196,7 +197,7 @@ if tap "^Settings"; then
   back   # hide the keyboard so it doesn't cover the Save button
   tap "^Save settings$" && pass "AI settings: Save tapped (checked after the restart)"
   sleep 2
-  dump && grep -q 'AI SETTINGS' $OUT/ui.xml && back
+  dump && grep -qi 'AI settings' $OUT/ui.xml && back
 fi
 
 # AI photo flows, using a screenshot placed in the gallery as the "photo"

@@ -32,6 +32,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -56,6 +58,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
@@ -103,30 +106,39 @@ import androidx.compose.ui.unit.sp
 import com.sarish.seltosconnect.R
 
 // ---------------------------------------------------------------------------
-// "Obsidian and Ice" palette, v2: deeper blacks, lit surfaces, one cool accent
+// "Graphite and Champagne" palette, v4: near-black graphite, a dusky slate-blue sky at the top
+// of each page (where the car sits), frosted glass surfaces and champagne-gold accents.
+// Surfaces are translucent white over the page gradient, so cards read as frosted glass.
+// (Names kept from v1 "Obsidian and Ice": `Ice` is now the gold accent.)
 // ---------------------------------------------------------------------------
-val Bg = Color(0xFF05070A)
-/** Top of the page gradient: a faint cool lift, like light falling on paint. */
-val BgTop = Color(0xFF0B1118)
-val NavBg = Color(0xFF0A0E13)
-val Card = Color(0xFF0E1318)
-/** Top edge of a card's gradient. */
-val CardTop = Color(0xFF141B24)
-val CardPressed = Color(0xFF18212C)
-val Line = Color(0xFF1C2430)
-/** The lit top edge of cards and the nav: a bevel highlight. */
-val LineHi = Color(0xFF2C3746)
-val Divider = Color(0xFF19202A)
-val Outline = Color(0xFF334156)
-val Ice = Color(0xFF9FC3E6)
-val IceLight = Color(0xFFD3E6F7)
-val IceDeep = Color(0xFF6F9CC8)
-val Ink = Color(0xFFEEF2F6)
-val Ink2 = Color(0xFF8C97A6)
-val Ink3 = Color(0xFF6E7989)
-val Good = Color(0xFF7FB89A)
-val Warn = Color(0xFFD9A441)
-val Bad = Color(0xFFE07A78)
+val Bg = Color(0xFF0B0C0F)
+/** Top of the page gradient: dusk sky behind the car. */
+val BgTop = Color(0xFF3A4458)
+val BgMid = Color(0xFF181B22)
+val NavBg = Color(0xFF17181D)
+/** Glass: bottom and top of a card's gradient (translucent white). */
+val Card = Color(0x0DFFFFFF)
+val CardTop = Color(0x1CFFFFFF)
+val CardPressed = Color(0x2EFFFFFF)
+/** Opaque surface for dialogs and sheets. */
+val Sheet = Color(0xFF1D1F26)
+val Line = Color(0x1FFFFFFF)
+/** The lit top edge of glass: a bevel highlight. */
+val LineHi = Color(0x4DFFFFFF)
+val Divider = Color(0x17FFFFFF)
+val Outline = Color(0x40FFFFFF)
+/** Champagne gold: the one accent colour (primary buttons, key numbers, active states). */
+val Ice = Color(0xFFE6C88E)
+val IceLight = Color(0xFFF6E7C6)
+val IceDeep = Color(0xFFB8935A)
+/** Cool slate blue used only in the page's light blooms and the studio floor. */
+val Bloom = Color(0xFF7D93C4)
+val Ink = Color(0xFFF4F3F0)
+val Ink2 = Color(0xFFB4B6BD)
+val Ink3 = Color(0xFF7F838D)
+val Good = Color(0xFF7ED9A6)
+val Warn = Color(0xFFF2B35E)
+val Bad = Color(0xFFFF5A5F)
 
 // Older names, kept so every screen shares one palette
 val KiaRed = Bad
@@ -193,9 +205,9 @@ fun SeltosTheme(content: @Composable () -> Unit) {
             tertiary = IceDeep, onTertiary = Bg,
             background = Bg, onBackground = Ink,
             surface = Bg, onSurface = Ink,
-            surfaceVariant = Card, onSurfaceVariant = Ink2,
-            surfaceContainerLowest = Bg, surfaceContainerLow = Card,
-            surfaceContainer = Card, surfaceContainerHigh = Color(0xFF121922), surfaceContainerHighest = CardPressed,
+            surfaceVariant = Sheet, onSurfaceVariant = Ink2,
+            surfaceContainerLowest = Bg, surfaceContainerLow = Sheet,
+            surfaceContainer = Sheet, surfaceContainerHigh = Sheet, surfaceContainerHighest = Color(0xFF2E2763),
             surfaceTint = Color.Transparent,
             outline = Outline, outlineVariant = Line,
             secondaryContainer = Ice.copy(alpha = 0.16f), onSecondaryContainer = IceLight,
@@ -209,16 +221,19 @@ fun SeltosTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * The page: near-black with a cool lift at the top and a faint ice bloom in the corner,
- * like a showroom light. Drawn once behind the whole app.
+ * The page: a deep violet dusk gradient with two soft light blooms (periwinkle top right,
+ * magenta lower left), like studio lights on a showroom wall. Drawn once behind the whole app.
  */
 fun Modifier.ambientBackground(): Modifier = drawBehind {
-    drawRect(Brush.verticalGradient(listOf(BgTop, Bg, Bg), endY = size.height))
+    // dusk sky fading into graphite, with a cool bloom behind the car and a faint warm one low down
+    drawRect(Brush.verticalGradient(0f to BgTop, 0.32f to Color(0xFF232833), 0.55f to BgMid, 1f to Bg))
     drawRect(
-        Brush.radialGradient(
-            listOf(Ice.copy(alpha = 0.075f), Color.Transparent),
-            center = Offset(size.width * 0.9f, -size.height * 0.04f), radius = size.width * 1.15f,
-        ),
+        Brush.radialGradient(listOf(Bloom.copy(alpha = 0.22f), Color.Transparent),
+            center = Offset(size.width * 0.6f, size.height * 0.12f), radius = size.width * 0.95f),
+    )
+    drawRect(
+        Brush.radialGradient(listOf(Ice.copy(alpha = 0.06f), Color.Transparent),
+            center = Offset(size.width * 0.1f, size.height * 0.85f), radius = size.width * 0.9f),
     )
 }
 
@@ -232,10 +247,16 @@ fun Eyebrow(text: String, color: Color = Ink2, modifier: Modifier = Modifier) {
     Text(text.uppercase(), modifier = modifier, color = color, fontSize = 10.sp, letterSpacing = 2.4.sp, fontWeight = FontWeight(500))
 }
 
-/** Wide automotive heading. */
+/** Large, light, airy heading. */
 @Composable
-fun DisplayTitle(text: String, size: TextUnit = 22.sp) {
-    Text(text.uppercase(), fontFamily = Display, fontSize = size, letterSpacing = (size.value * 0.14f).sp, color = Ink)
+fun DisplayTitle(text: String, size: TextUnit = 30.sp) {
+    Text(text, fontFamily = Body, fontSize = size, fontWeight = FontWeight(300), letterSpacing = (-0.3).sp, lineHeight = (size.value * 1.15f).sp, color = Ink)
+}
+
+/** The wide automotive wordmark, used small. */
+@Composable
+fun Wordmark(text: String, size: TextUnit = 12.sp, color: Color = Ink2) {
+    Text(text.uppercase(), fontFamily = Display, fontSize = size, letterSpacing = (size.value * 0.3f).sp, color = color)
 }
 
 /** Screen heading: a short ice rule and eyebrow, then the wide title. */
@@ -256,11 +277,106 @@ fun ScreenTitle(eyebrow: String, title: String, subtitle: String? = null) {
 /** Section label inside a screen, with an optional action on the right. */
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Eyebrow(title)
+    Row(modifier.fillMaxWidth().padding(top = 22.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight(500), letterSpacing = 0.1.sp)
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(Line, Color.Transparent))))
         if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }
+    }
+}
+
+/**
+ * The page's one big figure (e.g. the odometer): huge, thin numerals with a small unit,
+ * a champagne progress line under it and a caption with a chevron. Tapping it opens its detail.
+ */
+@Composable
+fun HeroFigure(
+    value: String, unit: String, caption: String, progress: Float?,
+    modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
+) {
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val fill by animateFloatAsState(progress ?: 0f, tween(1400, delayMillis = 300, easing = Motion.Decelerate), label = "heroLine")
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = ripple(color = Ice), role = Role.Button) { onClick() } else Modifier)
+            .padding(vertical = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            RollingText(value, TextStyle(fontFamily = Body, fontSize = 64.sp, fontWeight = FontWeight(200), color = Ink,
+                lineHeight = 64.sp, letterSpacing = (-1).sp, fontFeatureSettings = TABULAR))
+            Text(unit, color = Ink2, fontSize = 16.sp, fontWeight = FontWeight(300), modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
+        }
+        if (progress != null) {
+            Box(Modifier.padding(top = 6.dp).width(150.dp).height(2.dp).clip(CircleShape).background(Line)) {
+                Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(Brush.horizontalGradient(listOf(IceDeep, Ice, IceLight))))
+            }
+        }
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(caption, color = if (hovered) Ink else Ink2, fontSize = 13.sp)
+            if (onClick != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Ink3, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+/** A frosted status capsule that sits under the car: a dot and a short line of state. */
+@Composable
+fun GlassStatus(text: String, color: Color = Ice, onClick: (() -> Unit)? = null) {
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val bg by animateColorAsState(if (hovered) CardPressed else CardTop, Motion.glide(), label = "statusBg")
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .border(1.dp, Line, CircleShape)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = ripple(color = Ice), role = Role.Button) { onClick() } else Modifier)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dot(color, 7.dp)
+        Text(text, color = Ink, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+        if (onClick != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Ink3, modifier = Modifier.padding(start = 2.dp).size(14.dp))
+    }
+}
+
+/**
+ * A quick control: a round frosted-glass button with a line icon and a label under it.
+ * Springs down when pressed, lights its rim in gold on hover or press.
+ */
+@Composable
+fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val hovered by src.collectIsHoveredAsState()
+    val haptic = LocalHapticFeedback.current
+    val hot = pressed || hovered
+    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, Motion.press(), label = "qaScale")
+    val rim by animateColorAsState(if (hot) Ice.copy(alpha = 0.8f) else LineHi, Motion.glide(), label = "qaRim")
+    val tint by animateColorAsState(if (hot) Ice else Ink, Motion.glide(), label = "qaTint")
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(interactionSource = src, indication = null, role = Role.Button) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
+            }
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(56.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(CardTop, Card)), CircleShape)
+                .border(1.dp, Brush.verticalGradient(listOf(rim, Line)), CircleShape)
+                .indication(src, ripple(color = Ice)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        Text(label, color = Ink2, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -322,7 +438,7 @@ fun LuxCard(
     val lift by animateDpAsState(if (tappable && hovered && !pressed) (-2).dp else 0.dp, Motion.glide(), label = "cardLift")
     val edge by animateColorAsState(if (hot) Ice.copy(alpha = 0.6f) else accent ?: Line, Motion.glide(), label = "cardEdge")
     val top by animateColorAsState(if (hot) CardPressed else CardTop, Motion.glide(), label = "cardTop")
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(24.dp)
     Column(
         modifier
             .fillMaxWidth()
@@ -330,7 +446,7 @@ fun LuxCard(
             .graphicsLayer { scaleX = scale; scaleY = scale; translationY = lift.toPx() }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(top, Card)))
-            .border(BorderStroke(1.dp, Brush.verticalGradient(listOf(lerp(edge, Color.White, 0.09f), edge))), shape)
+            .border(BorderStroke(1.dp, Brush.verticalGradient(listOf(lerp(edge, LineHi, 0.75f), edge))), shape)
             .then(
                 if (onClick != null) Modifier.clickable(interactionSource = src, indication = ripple(color = Ice), role = Role.Button, onClick = onClick)
                 else Modifier,
@@ -467,7 +583,7 @@ fun BackHeader(title: String, back: () -> Unit, trailing: (@Composable () -> Uni
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = back)
         Spacer(Modifier.width(6.dp))
-        Text(title.uppercase(), fontFamily = Display, fontSize = 14.sp, letterSpacing = 2.sp, color = Ink, modifier = Modifier.weight(1f))
+        Text(title, fontFamily = Body, fontSize = 20.sp, fontWeight = FontWeight(400), color = Ink, modifier = Modifier.weight(1f))
         trailing?.invoke()
     }
 }

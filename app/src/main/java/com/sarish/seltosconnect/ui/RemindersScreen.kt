@@ -94,15 +94,43 @@ fun RemindersScreen(modifier: Modifier, goTo: (Int) -> Unit) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp)) {
         Reveal(0) { ScreenTitle("Service and documents", "Care plan") }
 
+        // ---- Care map: the car from above, each area lit by its reminders' state ----
         Reveal(1) {
+            fun worst(vararg words: String): DueState? = reminders
+                .filter { r -> words.any { r.title.contains(it, ignoreCase = true) } }
+                .map { Due.state(it, odo) }.maxByOrNull { it.ordinal }
+            val zones = listOf(
+                Triple("Engine", worst("service", "oil"), listOf(0.5f to 0.13f)),
+                Triple("Battery", worst("battery"), listOf(0.27f to 0.20f)),
+                Triple("Tyres", worst("tyre", "tire", "wheel", "alignment"), listOf(0.02f to 0.235f, 0.98f to 0.865f)),
+                Triple("Papers", worst("insurance", "puc", "pollution", "fastag", "registration"), listOf(0.5f to 0.57f)),
+            )
+            fun colorOf(st: DueState?) = when (st) { null, DueState.NONE -> Ink3; else -> dotFor(st) }
             LuxCard(padding = 18.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    CarTopView(
+                        spots = zones.filter { it.second != null }.flatMap { (_, st, pts) -> pts.map { (x, y) -> CarSpot(x, y, colorOf(st)) } },
+                        modifier = Modifier.width(112.dp).height(210.dp),
+                    )
+                    Spacer(Modifier.width(18.dp))
                     Column(Modifier.weight(1f)) {
                         Eyebrow("Odometer")
-                        Spacer(Modifier.height(6.dp))
-                        Metric(odo?.let { "%,d".format(it) } ?: "--", "km", 40.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Metric(odo?.let { "%,d".format(it) } ?: "--", "km", 34.sp)
+                        Spacer(Modifier.height(12.dp))
+                        zones.forEach { (name, st, _) ->
+                            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Dot(colorOf(st), 7.dp)
+                                Text(name, color = Ink, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp).weight(1f))
+                                Text(
+                                    when (st) { null, DueState.NONE -> "No reminder"; DueState.OK -> "Good"; DueState.SOON -> "Due soon"; DueState.OVERDUE -> "Overdue" },
+                                    color = colorOf(st), fontSize = 11.sp,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Pill("Update", primary = false) { odoDialog = true }
                     }
-                    Pill("Update", primary = false) { odoDialog = true }
                 }
             }
         }

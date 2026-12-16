@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -70,7 +71,10 @@ import com.sarish.seltosconnect.ui.CarScreen
 import com.sarish.seltosconnect.ui.DashboardScreen
 import com.sarish.seltosconnect.ui.DiagnosticsScreen
 import com.sarish.seltosconnect.ui.CardTop
+import com.sarish.seltosconnect.ui.CardPressed
 import com.sarish.seltosconnect.ui.Ice
+import com.sarish.seltosconnect.ui.IceDeep
+import com.sarish.seltosconnect.ui.IceLight
 import com.sarish.seltosconnect.ui.Ink
 import com.sarish.seltosconnect.ui.Ink3
 import com.sarish.seltosconnect.ui.Line
@@ -168,16 +172,16 @@ private fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
         BoxWithConstraints(
             Modifier.fillMaxWidth()
                 .clip(shape)
-                .background(Brush.verticalGradient(listOf(CardTop.copy(alpha = 0.97f), NavBg.copy(alpha = 0.97f))))
+                .background(Brush.verticalGradient(listOf(Color(0xF2202228), NavBg.copy(alpha = 0.98f))))
                 .border(1.dp, Brush.verticalGradient(listOf(LineHi, Line)), shape)
                 .padding(6.dp),
         ) {
             val slot = maxWidth / tabs.size
             val x by animateDpAsState(slot * selected, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow), label = "navPuck")
+            // a short champagne line that glides under the active tab
             Box(
-                Modifier.offset(x = x).width(slot).height(58.dp)
-                    .background(Brush.verticalGradient(listOf(Ice.copy(alpha = 0.20f), Ice.copy(alpha = 0.07f))), RoundedCornerShape(24.dp))
-                    .border(1.dp, Ice.copy(alpha = 0.28f), RoundedCornerShape(24.dp)),
+                Modifier.offset(x = x + slot / 2 - 11.dp, y = 60.dp).width(22.dp).height(2.dp)
+                    .background(Brush.horizontalGradient(listOf(IceDeep, IceLight, IceDeep)), RoundedCornerShape(1.dp)),
             )
             Row(Modifier.fillMaxWidth()) {
                 tabs.forEachIndexed { i, (label, icon) ->
@@ -185,6 +189,7 @@ private fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
                     val src = remember { MutableInteractionSource() }
                     val hovered by src.collectIsHoveredAsState()
                     val color by animateColorAsState(if (active) Ice else if (hovered) Ink else Ink3, tween(Motion.MEDIUM), label = "navColor")
+                    val emblem = i == tabs.size / 2
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -196,9 +201,20 @@ private fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
                                 if (!active) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) }
                             },
                     ) {
-                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-                        Text(label.uppercase(), color = color, fontSize = 9.sp, letterSpacing = 1.4.sp,
-                            fontWeight = FontWeight(if (active) 600 else 400), modifier = Modifier.padding(top = 4.dp))
+                        if (emblem) {
+                            // the centre slot is the car itself: a gold-rimmed emblem
+                            Box(
+                                Modifier.size(34.dp).clip(CircleShape)
+                                    .background(Brush.radialGradient(listOf(CardPressed, NavBg)), CircleShape)
+                                    .border(1.5.dp, Brush.sweepGradient(listOf(IceLight, IceDeep, Ice, IceLight)), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(icon, contentDescription = null, tint = if (active) Ice else Ink, modifier = Modifier.size(18.dp)) }
+                            Text(label, color = color, fontSize = 10.sp, fontWeight = FontWeight(if (active) 600 else 400), modifier = Modifier.padding(top = 2.dp))
+                        } else {
+                            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                            Text(label, color = color, fontSize = 10.sp, letterSpacing = 0.2.sp,
+                                fontWeight = FontWeight(if (active) 600 else 400), modifier = Modifier.padding(top = 5.dp))
+                        }
                     }
                 }
             }

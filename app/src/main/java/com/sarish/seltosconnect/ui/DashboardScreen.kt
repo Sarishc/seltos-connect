@@ -12,6 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -47,12 +53,18 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
     }
 
+    val odo = remember(changes) { Store.estimatedOdometer(ctx) }
+    val nextKm = remember(changes, odo) {
+        odo?.let { o -> Store.reminders(ctx).mapNotNull { it.dueKm }.filter { it > o }.minOrNull()?.let { it - o } }
+    }
+
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp)) {
         Reveal(0) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                Box(Modifier.weight(1f)) {
-                    ScreenTitle(greeting, "Seltos",
-                        "HTK(O) · ${Store.carEngine(ctx).substringBefore(",")} · ${Store.carGearbox(ctx).substringBefore(" ")}")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Eyebrow(greeting, color = Ink3)
+                    Spacer(Modifier.height(6.dp))
+                    Wordmark("SELTOS", size = 20.sp, color = Ink)
                 }
                 StatusChip(
                     when (status) { ObdStatus.CONNECTED -> "OBD linked"; ObdStatus.CONNECTING -> "Linking"; else -> "Offline" },
@@ -62,13 +74,54 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
             }
         }
 
+        // ---- Hero figure: the odometer, big and thin, with a gold line to the next service ----
         Reveal(1) {
-            CarHero(caption = parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" })
+            HeroFigure(
+                value = odo?.let { "%,d".format(it) } ?: "--",
+                unit = "km",
+                caption = when {
+                    odo == null -> "Set your odometer"
+                    nextKm != null -> "Next service in ${"%,d".format(nextKm)} km"
+                    else -> "Odometer · HTK(O) ${Store.carEngine(ctx).substringBefore(",")}"
+                },
+                progress = nextKm?.let { 1f - (it / 10_000f).coerceIn(0f, 1f) },
+                onClick = { goTo(3) },
+                modifier = Modifier.padding(top = 18.dp),
+            )
         }
-        Spacer(Modifier.height(8.dp))
+
+        Reveal(2) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CarHero(caption = null, height = 190.dp)
+                GlassStatus(
+                    text = when {
+                        connected -> "Engine data live"
+                        parking != null -> "Parked ${DateUtils.getRelativeTimeSpanString(parking.time)}"
+                        else -> "Ready"
+                    },
+                    color = if (connected) Good else Ice,
+                    onClick = if (parking != null) ({ goTo(2) }) else null,
+                )
+            }
+        }
+
+        // ---- Quick controls: round glass buttons ----
+        Reveal(3) {
+            Column {
+                SectionHeader("Quick controls")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    QuickAction(Icons.Outlined.MonitorHeart, "Scan") { goTo(1) }
+                    QuickAction(Icons.Outlined.NearMe, "Find car") { goTo(2) }
+                    QuickAction(Icons.Outlined.Route, "Journeys") { goTo(2) }
+                    QuickAction(Icons.Outlined.Build, "Servicing") { goTo(3) }
+                    QuickAction(Icons.Outlined.AutoAwesome, "Ask AI") { goTo(4) }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
 
         // ---- Instrument cluster: rev ring and speed, like the car's own dials ----
-        Reveal(2) {
+        Reveal(4) {
             LuxCard(padding = 18.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     RingGauge(
@@ -85,7 +138,7 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
             }
         }
 
-        Reveal(3) {
+        Reveal(5) {
             Column {
                 SectionHeader("Vitals")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -105,7 +158,7 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
             }
         }
 
-        Reveal(4) {
+        Reveal(6) {
             Column(Modifier.padding(top = 8.dp)) {
                 if (!connected) {
                     Text(
