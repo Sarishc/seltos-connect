@@ -149,7 +149,8 @@ class MainActivity : ComponentActivity() {
      * (a CSV pushed to the app's external files folder); `--ez run_reminders true` runs the reminder check now.
      */
     private fun testHooks() {
-        intent.getStringExtra("ai_base")?.let { com.sarish.seltosconnect.data.Store.setStr(this, "ai_base", it) }
+        // "google" = the real endpoint (an empty extra gets lost on the adb command line)
+        intent.getStringExtra("ai_base")?.let { com.sarish.seltosconnect.data.Store.setStr(this, "ai_base", if (it == "google") "" else it) }
         intent.getStringExtra("ai_key")?.let { com.sarish.seltosconnect.data.Store.setStr(this, "ai_key", it) }
         val replay = intent.getStringExtra("obd_replay")
         if (replay != null) {
