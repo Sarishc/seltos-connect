@@ -77,6 +77,37 @@ pick_photo() {
   echo "  photo picker: no image found"; dump && grep -o 'content-desc="[^"]*"' $OUT/ui.xml | head -20; return 1
 }
 
+# Put one real photo in the gallery as the newest image, so the photo picker lists it first.
+push_photo() {
+  local f="$1" name="seltos_$(date +%s)_$(basename "$1")"
+  adb push "$f" "/sdcard/Pictures/$name" >/dev/null
+  adb shell touch "/sdcard/Pictures/$name"
+  adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$name" >/dev/null 2>&1
+  sleep 3
+}
+# Read the number shown after a label on screen (e.g. the value of the "Coolant" tile).
+value_after() { dump >/dev/null && python3 - "$OUT/ui.xml" "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+t = [n.get("text") for n in ET.parse(sys.argv[1]).getroot().iter("node") if n.get("text")]
+for i, x in enumerate(t):
+    if x.strip().lower() == sys.argv[2].lower():
+        for y in t[i + 1:i + 4]:
+            if re.fullmatch(r"-?[\d,]+(\.\d+)?", y.strip()):
+                print(y.replace(",", "")); sys.exit(0)
+sys.exit(1)
+PY
+}
+
+# ---------- real-world test data (downloaded, not stored in the repo) ----------
+# Photos: a real dashboard with warning lights on, a real petrol-station receipt and a real
+# motor-parts invoice, pinned to fixed commits. Recorded drives are in ci/testdata (see its README).
+IMG=$PWD/testimg; mkdir -p $IMG
+fetch() { curl -sfL --retry 3 -o "$IMG/$1" "$2" && echo "  downloaded $1 ($(stat -c %s "$IMG/$1") bytes)" || echo "  could not download $1"; }
+fetch warning_lights.jpg https://raw.githubusercontent.com/kamalnaserMS/vehicle-dashboard-warning-light-detection/a553e9c1ba54f0752bc84a285ab2d0ffc96acd1a/test8.jpg
+fetch fuel_receipt.jpg https://raw.githubusercontent.com/zzzDavid/ICDAR-2019-SROIE/27be4271b251c256f695acbade9a801bffe85994/data/img/181.jpg
+fetch parts_invoice.jpg https://raw.githubusercontent.com/zzzDavid/ICDAR-2019-SROIE/27be4271b251c256f695acbade9a801bffe85994/data/img/007.jpg
+
 # ---------- setup ----------
 python3 "$HERE/mock_gemini.py" "$PWD/$OUT/mock_gemini.log" $PORT &
 MOCK=$!
@@ -105,13 +136,20 @@ back
 
 # Point AI at the mock server. --activity-clear-task recreates the screen with these extras
 # (a plain am start would just bring the old task forward); the app process and OBD link stay up.
-adb shell am start -W --activity-clear-task -n $PKG/.MainActivity --es ai_key mock-key-not-real --es ai_base "http://127.0.0.1:$PORT" --ei tab 0
+# The simulated dongle now replays a REAL recorded drive (1.5 L petrol Toyota Etios, cold start,
+# carOBD dataset) at 4x speed, so the Live tab shows readings a real engine produced.
+adb shell mkdir -p /sdcard/Android/data/$PKG/files
+adb push ci/testdata/etios_drive_replay.csv ci/testdata/ved_trip_gps_obd.csv /sdcard/Android/data/$PKG/files/ >/dev/null \
+  && pass "Recorded drives copied to the phone for the simulated dongle" || fail "Could not copy recorded drives"
+adb shell am start -W --activity-clear-task -n $PKG/.MainActivity --es ai_key mock-key-not-real --es ai_base "http://127.0.0.1:$PORT" \
+  --es obd_replay etios_drive_replay.csv --es obd_replay_speed 4 --ez obd_sim true --ei tab 0
+REPLAY_T0=$(date +%s)
 sleep 3
 
 # ---------- 2. Live tab with the simulated dongle ----------
-log "== Live tab (simulated OBD)"
-expect "OBD linked" 15 "Simulated dongle links (status chip says OBD linked)"
-sleep 14   # let the scripted drive reach cruising speed
+log "== Live tab (simulated dongle replaying a real recorded drive)"
+expect "OBD linked" 15 "Simulated dongle links (status line says OBD linked)"
+sleep 30   # 2 minutes into the recorded drive (4x): warming up and moving
 # live data sits below the car and the home list: scroll down to it
 adb shell input swipe 540 1800 540 600 400; sleep 1; adb shell input swipe 540 1800 540 600 400; sleep 2
 shot live_driving
@@ -121,7 +159,24 @@ import re, sys, xml.etree.ElementTree as ET
 t = [n.get("text") for n in ET.parse(sys.argv[1]).getroot().iter("node") if n.get("text")]
 nums = [x for x in t if re.fullmatch(r"[\d,.]+", x)]
 print(("PASS" if len(nums) >= 5 else "FAIL") + f"  Live tiles show numbers, not '--' (numbers seen: {nums[:12]})")
-print(("PASS" if any(x.lower().startswith("efficiency (est") for x in t) else "FAIL") + "  Fuel efficiency falls back to MAP estimate (no MAF on simulator)")
+print(("PASS" if any(x.lower().startswith("efficiency (est") for x in t) else "FAIL") + "  Fuel efficiency falls back to MAP estimate (the recorded car has no MAF)")
+PY
+# Each Live reading must be one the real engine produced in this part of the recording.
+NOWREC=$(( ($(date +%s) - REPLAY_T0) * 4 ))
+COOL=$(value_after Coolant); BATT=$(value_after Battery); LOAD=$(value_after "Engine load")
+python3 - ci/testdata/etios_drive_replay.csv $NOWREC "$COOL" "$BATT" "$LOAD" <<'PY' | tee -a $OUT/results.txt
+import csv, sys
+rows = list(csv.DictReader(open(sys.argv[1]))); now = int(sys.argv[2])
+win = [r for r in rows if now - 160 <= float(r["t_s"]) <= now + 40 and float(r["rpm"] or 0) >= 300]
+def check(label, shown, col, slack):
+    vals = [float(r[col]) for r in win if r[col]]
+    if not shown or not vals:
+        print(f"FAIL  Live {label} shows a recorded value (shown {shown!r}, recording window empty={not vals})"); return
+    lo, hi = min(vals) - slack, max(vals) + slack; v = float(shown)
+    print(("PASS" if lo <= v <= hi else "FAIL") + f"  Live {label} {v:g} is within what the real engine recorded then ({lo:g}-{hi:g}, drive second ~{now})")
+check("coolant", sys.argv[3], "coolant", 1)
+check("battery voltage", sys.argv[4], "volts", 0.1)
+check("engine load", sys.argv[5], "load", 1)
 PY
 
 # ---------- 3. Health: scan, AI explain, clear ----------
@@ -204,19 +259,15 @@ if tap "^Settings"; then
   dump && grep -qi 'AI settings' $OUT/ui.xml && back
 fi
 
-# AI photo flows, using a screenshot placed in the gallery as the "photo"
-adb exec-out screencap -p > $OUT/_gallery.png
-adb push $OUT/_gallery.png /sdcard/Pictures/seltos_test.png >/dev/null
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/seltos_test.png >/dev/null 2>&1
-adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1
-rm -f $OUT/_gallery.png
-sleep 2
-log "== AI photo tools (mock Gemini)"
+# AI photo flows with REAL photos (downloaded above) picked from the gallery
+log "== AI photo tools with real photos (mock Gemini)"
 nav Live; nav AI   # switching tabs always lands on the AI home page
+push_photo $IMG/warning_lights.jpg
 if tap "^Read a warning light"; then
   tap "^From gallery$" && pick_photo && expect "MOCK: Check-engine light" 15 "Warning-light scan shows the (mock) result"
   shot ai_lights_result; back
 fi
+push_photo $IMG/fuel_receipt.jpg
 if tap "^Scan a document"; then
   if tap "^From gallery$" && pick_photo && expect "MOCK fuel receipt" 15 "Document scan reads the (mock) fuel receipt"; then
     shot ai_doc_result
@@ -224,6 +275,7 @@ if tap "^Scan a document"; then
   fi
   back
 fi
+push_photo $IMG/parts_invoice.jpg
 if tap "^Audit a service bill"; then
   tap "^From gallery$" && pick_photo && tap "^Audit bill$" && expect "MOCK upsell" 15 "Bill audit flags the (mock) upsell"
   shot ai_audit_result; back
@@ -235,6 +287,50 @@ if tap "^Check a noise"; then
     tap "^Analyse$" && expect "MOCK noise" 15 "Noise check returns the (mock) diagnosis"
   fi
   shot ai_noise_result; back
+fi
+
+# ---------- 6b. A real recorded trip: GPS track + OBD (VED dataset, 7 min, 3.9 km) ----------
+log "== Real recorded trip: emulator GPS follows the recorded track while the dongle replays its OBD data"
+adb shell am start -W --activity-clear-task -n $PKG/.MainActivity --es obd_replay ved_trip_gps_obd.csv --es obd_replay_speed 1 \
+  --ez obd_sim true --ei tab 2
+python3 "$HERE/geo_replay.py" ci/testdata/ved_trip_gps_obd.csv --first; sleep 3
+top
+if tap "^Start trip$"; then
+  python3 "$HERE/geo_replay.py" ci/testdata/ved_trip_gps_obd.csv > $OUT/geo_replay.log 2>&1 &
+  GEO=$!
+  sleep 200; top; shot real_trip_running
+  MID=$(value_after "Recording journey"); echo "  distance on screen mid-trip: ${MID:-?} km"
+  [ -n "$MID" ] && python3 -c "import sys; sys.exit(0 if 0.5 < float('$MID') < 3.9 else 1)" \
+    && pass "Trip distance grows while driving the recorded route (${MID} km after ~3 min)" || fail "Trip distance not growing mid-trip (${MID:-none})"
+  wait $GEO; cat $OUT/geo_replay.log
+  sleep 5; top
+  tap "^End trip$" && sleep 4
+  top; shot real_trip_saved
+  # newest journey: its distance and its km/l (the first ones under the "Journeys" header)
+  read KM KMPL < <(dump >/dev/null; python3 - $OUT/ui.xml <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+t = [n.get("text") for n in ET.parse(sys.argv[1]).getroot().iter("node") if n.get("text")]
+i = next((k for k, x in enumerate(t) if x.startswith("Journeys")), None)
+km = kmpl = "-"
+if i is not None:
+    for k, x in enumerate(t[i + 1:i + 12]):
+        if km == "-" and re.fullmatch(r"\d+\.\d", x): km = x
+        elif km != "-" and re.fullmatch(r"[\d.]+ km/l", x): kmpl = x.split()[0]; break
+        elif km != "-" and re.fullmatch(r"\d+ harsh", x): break   # past this journey's km/l slot
+print(km, kmpl)
+PY
+)
+  python3 -c "import sys; sys.exit(0 if 3.3 <= float('${KM/-/0}') <= 4.1 else 1)" \
+    && pass "Saved journey distance ${KM} km matches the recorded route (3.9 km)" || fail "Saved journey distance ${KM} km, expected about 3.9 km"
+  python3 -c "import sys; sys.exit(0 if 4 <= float('${KMPL/-/0}') <= 30 else 1)" \
+    && pass "Journey fuel economy ${KMPL} km/l, from the recorded airflow (MAF) data" || fail "Journey has no plausible km/l from the OBD replay (${KMPL})"
+  if tap "^Route and stops$"; then
+    shot real_trip_route
+    expect "^Export GPX$" 4 "Journey route is stored and shown on the map" && tap "^Export GPX$" && sleep 2 \
+      && { dump >/dev/null; grep -qi 'Export journey\|Share\|Nearby' $OUT/ui.xml && pass "Export GPX opens the share sheet" || fail "Export GPX: no share sheet"; }
+    shot real_trip_gpx_share; back
+  fi
+  alive && pass "App alive after the recorded trip" || fail "App died during the recorded trip"
 fi
 
 # ---------- 7. Restart: is everything still there? ----------
@@ -268,6 +364,17 @@ print("INFO  saved keys: " + ", ".join(k for k in sorted(set(keys)) if k != "ai_
 PY
 rm -f $OUT/store_keys.xml
 
+# ---------- 8. Reminder notifications ----------
+log "== Reminder notifications"
+adb shell am start -W --activity-clear-task -n $PKG/.MainActivity --ez run_reminders true --ei tab 3
+sleep 8
+adb shell dumpsys notification --noredact > $OUT/_notif.txt
+grep -o 'android.title=String ([^)]*\(overdue\|due soon\))' $OUT/_notif.txt | sort -u | tee $OUT/notifications.txt
+[ -s $OUT/notifications.txt ] && pass "Reminder check posts notifications for overdue / due-soon items ($(wc -l < $OUT/notifications.txt))" \
+  || fail "No reminder notifications posted"
+rm -f $OUT/_notif.txt
+shot reminders_after_check
+
 # ---------- wrap up ----------
 adb logcat -d > $OUT/logcat.txt
 grep -n -A25 "FATAL EXCEPTION\|ANR in $PKG" $OUT/logcat.txt > $OUT/crashes.txt && fail "Crash or ANR in logcat (see crashes.txt)" || echo "No crashes" > $OUT/crashes.txt
@@ -278,6 +385,23 @@ rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
 print(f"INFO  mock Gemini got {len(rows)} request(s)")
 print(("PASS" if rows and all(r["has_key"] for r in rows) else "FAIL") + "  every AI request carried the API key header")
 print(("PASS" if any(r["has_car_data"] for r in rows) else "FAIL") + "  AI requests include the car-data context")
+def photo(kind, w, h, label):
+    reqs = [r for r in rows if r.get("kind") == kind and r.get("media")]
+    m = [x for r in reqs for x in r["media"] if (x.get("mime") or "").startswith("image/")]
+    if not m:
+        print(f"FAIL  {label}: no photo reached the AI"); return
+    got = m[-1]; size = got.get("size")
+    ok = size and abs(size[0] / size[1] - w / h) < 0.03 and max(size) >= 400
+    print(("PASS" if ok else "FAIL") + f"  {label}: the real {w}x{h} photo reached the AI as {got['mime']} {size} ({got['bytes'] // 1024} KB)")
+photo("lights", 710, 532, "Warning-light scan")
+photo("doc", 831, 1331, "Document scan (petrol receipt)")
+photo("audit", 463, 797, "Bill audit (motor-parts invoice)")
+au = [x for r in rows if r.get("kind") == "noise" for x in r.get("media", [])]
+print(("PASS" if au and au[-1]["bytes"] > 1000 else "FAIL") + f"  Noise check sent an audio recording ({au[-1]['mime'] if au else '-'}, {au[-1]['bytes'] // 1024 if au else 0} KB; the CI emulator's microphone is silent)")
+chat = [r for r in rows if r.get("kind") == "chat" and r.get("car_data")]
+if chat:
+    open(sys.argv[1].replace("mock_gemini.log", "ai_car_data_sample.txt"), "w").write(chat[-1]["car_data"])
+    print("INFO  car data sent with the last chat is in ai_car_data_sample.txt")
 PY
 echo; echo "Summary: $(grep -c '^PASS' $OUT/results.txt) passed, $(grep -c '^FAIL' $OUT/results.txt) failed"
 rm -f $OUT/ui.xml

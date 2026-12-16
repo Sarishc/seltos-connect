@@ -11,9 +11,16 @@ import java.io.OutputStream
  * engine off for 4 s, a crank, a short idle, then a gentle pull up to ~60 km/h.
  * Stored codes P0301 and P0420 and pending P0171 are present until mode 04 clears them.
  *
- * These readings are invented: they say nothing about a real Seltos.
+ * The scripted readings are invented: they say nothing about a real Seltos. A [Replay] of a
+ * recorded drive (ci/testdata) can stand in for them; fault codes stay scripted either way.
  */
-class FakeElm327(private val clock: () -> Long = System::currentTimeMillis) {
+class FakeElm327(
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Optional recorded drive to play back instead of the scripted one (see [Replay]). */
+    private val replay: Replay? = null,
+    /** Playback speed for [replay]: 1.0 is real time. */
+    private val replaySpeed: Double = 1.0,
+) {
 
     private val t0 = clock()
     private val pending = StringBuilder()
@@ -22,7 +29,11 @@ class FakeElm327(private val clock: () -> Long = System::currentTimeMillis) {
     @Volatile private var closed = false
     private var cleared = false
 
-    private val supported = setOf(0x01, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0F, 0x11, 0x20, 0x2F)
+    private val supported = setOf(0x01, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0F, 0x11, 0x20, 0x2F) +
+        (if (replay?.hasMaf == true) setOf(0x10) else emptySet())
+
+    /** The replay sample for "now", or null when playing the scripted drive. */
+    private fun sample(): Replay.Sample? = replay?.at(seconds() * replaySpeed)
 
     val input: InputStream = object : InputStream() {
         override fun available(): Int = synchronized(lock) { replies.size }
@@ -60,6 +71,7 @@ class FakeElm327(private val clock: () -> Long = System::currentTimeMillis) {
 
     /** Engine speed for the scripted drive. */
     private fun rpm(): Int {
+        sample()?.rpm?.let { return it.toInt() }
         val s = seconds()
         return when {
             s < 4 -> 0
@@ -70,6 +82,7 @@ class FakeElm327(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     private fun speed(): Int {
+        sample()?.speed?.let { return it.toInt() }
         val s = seconds()
         return if (s < 10) 0 else ((s - 10) * 6).toInt().coerceAtMost(60)
     }
@@ -88,11 +101,14 @@ class FakeElm327(private val clock: () -> Long = System::currentTimeMillis) {
     private fun respond(cmd: String): String {
         if (cmd.startsWith("AT")) return when {
             cmd == "ATZ" -> "ELM327 v1.5"
-            cmd == "ATRV" -> if (rpm() >= 300) "14.2V" else if (rpm() > 0) "10.7V" else "12.6V"
+            cmd == "ATRV" -> sample()?.volts?.let { "%.1fV".format(java.util.Locale.US, it) }
+                ?: if (rpm() >= 300) "14.2V" else if (rpm() > 0) "10.7V" else "12.6V"
             cmd == "ATDPN" -> "A6"
             else -> "OK"
         }
         val engineOn = rpm() >= 300
+        val r = sample()
+        if (r != null) replayReply(cmd, r)?.let { return it }
         return when (cmd) {
             "0100" -> "4100" + bitmap(0x00)
             "0120" -> "4120" + bitmap(0x20)
@@ -111,6 +127,63 @@ class FakeElm327(private val clock: () -> Long = System::currentTimeMillis) {
             "07" -> if (cleared) "4700" else "4701" + "0171"
             "04" -> { cleared = true; "44" }
             else -> "NO DATA"
+        }
+    }
+
+    /** Mode 01 replies from a recorded sample, encoded the way a car's ECU would send them. */
+    private fun replayReply(cmd: String, r: Replay.Sample): String? {
+        fun pct(v: Double) = (v * 255 / 100).toInt().coerceIn(0, 255)
+        fun trim(v: Double) = (v * 128 / 100 + 128).toInt().coerceIn(0, 255)
+        return when (cmd) {
+            // engine speed is sent in quarter-rpm steps, so keep the recording's fraction
+            "010C" -> r.rpm?.let { Math.round(it * 4).toInt().let { v -> "410C" + hex(v shr 8, v and 0xFF) } }
+            "0104" -> r.load?.let { "4104" + hex(pct(it)) }
+            "0105" -> r.coolant?.let { "4105" + hex(it.toInt() + 40) }
+            "0106" -> r.stft?.let { "4106" + hex(trim(it)) }
+            "0107" -> r.ltft?.let { "4107" + hex(trim(it)) }
+            "010B" -> r.map?.let { "410B" + hex(it.toInt()) }
+            "010F" -> r.iat?.let { "410F" + hex(it.toInt() + 40) }
+            "0110" -> r.maf?.let { (it * 100).toInt().let { v -> "4110" + hex(v shr 8, v and 0xFF) } }
+            "0111" -> r.throttle?.let { "4111" + hex(pct(it)) }
+            "012F" -> r.fuel?.let { "412F" + hex(pct(it)) }
+            else -> null
+        }
+    }
+
+    /**
+     * A recorded drive: one row per sample, columns by name (t_s, rpm, speed, throttle, load,
+     * coolant, map, iat, volts, fuel, stft, ltft, maf); blank cells mean "not recorded" and fall
+     * back to the scripted values. Plays once and then holds the last sample.
+     */
+    class Replay(val samples: List<Sample>) {
+        data class Sample(
+            val t: Double, val rpm: Double?, val speed: Double?, val throttle: Double?, val load: Double?,
+            val coolant: Double?, val map: Double?, val iat: Double?, val volts: Double?, val fuel: Double?,
+            val stft: Double?, val ltft: Double?, val maf: Double?,
+        )
+
+        val hasMaf = samples.any { it.maf != null }
+
+        fun at(t: Double): Sample {
+            var lo = 0; var hi = samples.size - 1
+            while (lo < hi) { val mid = (lo + hi + 1) / 2; if (samples[mid].t <= t) lo = mid else hi = mid - 1 }
+            return samples[lo]
+        }
+
+        companion object {
+            fun parse(csv: String): Replay {
+                val lines = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                val head = lines.first().split(',').map { it.trim().lowercase() }
+                fun idx(n: String) = head.indexOf(n)
+                val cols = listOf("t_s", "rpm", "speed", "throttle", "load", "coolant", "map", "iat", "volts", "fuel", "stft", "ltft", "maf").map(::idx)
+                val rows = lines.drop(1).map { line ->
+                    val c = line.split(',')
+                    val v = cols.map { i -> if (i < 0 || i >= c.size) null else c[i].trim().toDoubleOrNull()?.takeIf { !it.isNaN() } }
+                    Sample(v[0] ?: 0.0, v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12])
+                }
+                require(rows.isNotEmpty()) { "replay has no rows" }
+                return Replay(rows.sortedBy { it.t })
+            }
         }
     }
 

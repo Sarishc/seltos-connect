@@ -5,6 +5,7 @@ Answers generateContent with canned replies chosen from the prompt, and logs eac
 request (path, whether an API key header came, prompt start, whether car data was sent)
 to the file given as the first argument. Replies are invented, not real AI output.
 """
+import base64
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,6 +43,14 @@ NOISE = {"heard": "MOCK noise: a faint rattle", "likely_causes": [{"cause": "Loo
          "advice": "Get it checked at the next service.", "confidence_note": "Phone recordings are noisy."}
 
 
+def kind_of(prompt):
+    for k, key in (("codes", "Fault codes read from the car"), ("coach", "Coach the owner"), ("lights", "instrument cluster"),
+                   ("doc", "Read this car-related document"), ("audit", "service invoice / estimate"), ("noise", "recording of a noise")):
+        if key in prompt:
+            return k
+    return "chat"
+
+
 def reply_text(prompt):
     if "Fault codes read from the car" in prompt:
         return json.dumps(CODES)
@@ -56,6 +65,34 @@ def reply_text(prompt):
     if "recording of a noise" in prompt:
         return json.dumps(NOISE)
     return "MOCK REPLY: Your Seltos looks **healthy** in the data I was sent.\n- Battery normal\n- No stored codes"
+
+
+def jpeg_size(b):
+    """(width, height) of a JPEG or PNG, read from its header; None if neither."""
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big")
+    if b[:2] != b"\xff\xd8":
+        return None
+    i = 2
+    while i + 9 < len(b):
+        if b[i] != 0xFF:
+            i += 1; continue
+        m = b[i + 1]
+        if m in (0xC0, 0xC1, 0xC2):
+            return int.from_bytes(b[i + 7:i + 9], "big"), int.from_bytes(b[i + 5:i + 7], "big")
+        i += 2 + int.from_bytes(b[i + 2:i + 4], "big")
+    return None
+
+
+def media_of(req):
+    out = []
+    for c in req.get("contents", []):
+        for p in c.get("parts", []):
+            d = p.get("inline_data") or p.get("inlineData")
+            if d:
+                raw = base64.b64decode(d.get("data", ""))
+                out.append({"mime": d.get("mime_type") or d.get("mimeType"), "bytes": len(raw), "size": jpeg_size(raw)})
+    return out
 
 
 class H(BaseHTTPRequestHandler):
@@ -74,6 +111,9 @@ class H(BaseHTTPRequestHandler):
                 "has_car_data": "CAR DATA" in prompt,
                 "json_mode": req.get("generationConfig", {}).get("responseMimeType") == "application/json",
                 "prompt_start": prompt[:160],
+                "kind": kind_of(prompt),
+                "media": media_of(req),
+                "car_data": prompt[prompt.find("CAR DATA"):][:1500] if "CAR DATA" in prompt else "",
             }) + "\n")
         if ":generateContent" not in self.path:
             self.send_response(404); self.end_headers(); return

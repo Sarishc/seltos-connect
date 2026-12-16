@@ -1,6 +1,7 @@
 name: End-to-end test
 
-# Debug build on an emulator with demo data, a simulated OBD dongle and a mock Gemini server.
+# Debug build on an emulator with demo data, a simulated OBD dongle replaying real recorded drives
+# (ci/testdata), the emulator GPS following a real recorded trip, real photos, and a mock Gemini server.
 # Screenshots and results are uploaded as the "e2e-results" artifact. No real key or car is used.
 on:
   workflow_dispatch:
@@ -13,7 +14,7 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
 

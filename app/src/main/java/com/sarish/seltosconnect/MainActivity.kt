@@ -145,11 +145,25 @@ class MainActivity : ComponentActivity() {
      * Debug builds only, for emulator tests (see ci/e2e.sh). Extras:
      * `--ez obd_sim true` links the simulated ELM327; `--es ai_base URL` and `--es ai_key KEY`
      * point the AI features at a mock Gemini server. Never use a real key here in CI.
+     * `--es obd_replay FILE [--es obd_replay_speed 1]` makes the simulator replay a recorded drive
+     * (a CSV pushed to the app's external files folder); `--ez run_reminders true` runs the reminder check now.
      */
     private fun testHooks() {
         intent.getStringExtra("ai_base")?.let { com.sarish.seltosconnect.data.Store.setStr(this, "ai_base", it) }
         intent.getStringExtra("ai_key")?.let { com.sarish.seltosconnect.data.Store.setStr(this, "ai_key", it) }
+        val replay = intent.getStringExtra("obd_replay")
+        if (replay != null) {
+            // switch the simulator to a recorded drive (a file in the app's external files folder)
+            com.sarish.seltosconnect.data.Store.setStr(this, "obd_replay", replay)
+            com.sarish.seltosconnect.data.Store.setStr(this, "obd_replay_speed", intent.getStringExtra("obd_replay_speed") ?: "1")
+            App.obd.disconnect()
+        }
         if (intent.getBooleanExtra("obd_sim", false)) App.obd.connect(com.sarish.seltosconnect.obd.FakeElm327.ADDRESS)
+        // run the daily reminder check now, so a test can see its notifications
+        if (intent.getBooleanExtra("run_reminders", false)) {
+            androidx.work.WorkManager.getInstance(this).enqueue(
+                androidx.work.OneTimeWorkRequestBuilder<com.sarish.seltosconnect.reminders.ReminderWorker>().build())
+        }
     }
 }
 

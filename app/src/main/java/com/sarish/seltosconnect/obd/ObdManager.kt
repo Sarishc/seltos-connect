@@ -92,12 +92,16 @@ class ObdManager(private val context: Context) {
         scope.launch {
             try {
                 if (address == FakeElm327.ADDRESS && isDebuggable()) {
-                    val sim = FakeElm327()
+                    // a recorded drive to replay, if a test put one in the app's files folder
+                    val replay = Store.str(context, "obd_replay").takeIf { it.isNotBlank() }?.let { name ->
+                        runCatching { FakeElm327.Replay.parse(java.io.File(context.getExternalFilesDir(null), name).readText()) }.getOrNull()
+                    }
+                    val sim = FakeElm327(replay = replay, replaySpeed = Store.str(context, "obd_replay_speed", "1").toDoubleOrNull() ?: 1.0)
                     input = sim.input; output = sim.output
                     _message.value = "Initialising simulated adapter…"
                     init()
                     _status.value = ObdStatus.CONNECTED
-                    _message.value = "Connected (simulator)"
+                    _message.value = if (replay != null) "Connected (simulator, replaying a recorded drive)" else "Connected (simulator)"
                     startPolling()
                     return@launch
                 }
