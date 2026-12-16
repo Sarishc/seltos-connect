@@ -25,6 +25,13 @@ dump() {
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
     adb shell cat /sdcard/ui.xml > $OUT/ui.xml 2>/dev/null
+    if grep -q "isn't responding" $OUT/ui.xml; then
+      # A system app (usually Pixel Launcher on CI emulators) froze and its dialog covers our app.
+      # Not our app: note it, choose "Wait", and look again.
+      echo "  dismissing system dialog: $(grep -o "text=\"[^\"]*isn't responding\"" $OUT/ui.xml | head -1)"
+      xy=$(python3 "$HERE/uifind.py" $OUT/ui.xml "^Wait$") && adb shell input tap $xy
+      sleep 1; continue
+    fi
     grep -q "<hierarchy" $OUT/ui.xml && return 0
     sleep 1
   done
@@ -70,7 +77,7 @@ pick_photo() {
 # ---------- setup ----------
 python3 "$HERE/mock_gemini.py" "$PWD/$OUT/mock_gemini.log" $PORT &
 MOCK=$!
-trap 'kill $MOCK 2>/dev/null' EXIT
+trap 'kill $MOCK 2>/dev/null; [ -n "${LAUNCHER:-}" ] && adb shell pm enable "$LAUNCHER" >/dev/null 2>&1' EXIT
 adb reverse tcp:$PORT tcp:$PORT
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_CONNECT POST_NOTIFICATIONS RECORD_AUDIO; do
@@ -80,6 +87,10 @@ done
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
+# The CI emulator's launcher sometimes freezes and shows "isn't responding" over the app; we only run our own app,
+# so turn the launcher off for the test (re-enabled at the end).
+LAUNCHER=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1 | cut -d/ -f1 | tr -d '\r')
+[ -n "$LAUNCHER" ] && [ "$LAUNCHER" != "android" ] && adb shell pm disable-user --user 0 "$LAUNCHER" >/dev/null 2>&1 && echo "  launcher $LAUNCHER disabled for the test"
 adb logcat -c
 
 # ---------- 1. AI without a key (error path), simulated dongle starts linking ----------
