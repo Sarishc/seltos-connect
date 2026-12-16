@@ -56,8 +56,10 @@ expect() {
     find_xy "$re" >/dev/null && { pass "$what"; return 0; }
     sleep 1
   done
-  adb shell input swipe 540 1600 540 900 300; sleep 1
-  find_xy "$re" >/dev/null && { pass "$what"; return 0; }
+  for _ in 1 2 3; do   # not visible yet: scroll down a screen at a time and look again
+    adb shell input swipe 540 1600 540 900 300; sleep 2
+    find_xy "$re" >/dev/null && { pass "$what"; return 0; }
+  done
   fail "$what (no /$re/ on screen)"; return 1
 }
 type_text() { adb shell input text "$(echo "$1" | sed 's/ /%s/g')"; sleep 1; }
@@ -110,6 +112,8 @@ sleep 3
 log "== Live tab (simulated OBD)"
 expect "OBD linked" 15 "Simulated dongle links (status chip says OBD linked)"
 sleep 14   # let the scripted drive reach cruising speed
+# live data sits below the car and the home list: scroll down to it
+adb shell input swipe 540 1800 540 600 400; sleep 1; adb shell input swipe 540 1800 540 600 400; sleep 2
 shot live_driving
 dump
 python3 - "$OUT/ui.xml" <<'PY' | tee -a $OUT/results.txt
@@ -239,8 +243,8 @@ adb shell am force-stop $PKG
 sleep 2
 adb shell am start -W -n $PKG/.MainActivity --ei tab 3
 sleep 4
-expect "Wiper blades" 6 "Reminder survives a restart"
 expect "9,100" 4 "Odometer survives a restart"
+expect "Wiper blades" 6 "Reminder survives a restart"
 shot restart_service
 top
 nav "My car"

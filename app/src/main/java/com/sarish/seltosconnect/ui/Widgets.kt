@@ -376,7 +376,7 @@ fun CarRender(modifier: Modifier = Modifier) {
         val body = Path().apply {
             moveTo(p(0.05f, 0.325f).x, p(0.05f, 0.325f).y)
             cubicTo(p(0.03f, 0.30f).x, p(0.03f, 0.30f).y, p(0.03f, 0.22f).x, p(0.03f, 0.22f).y, p(0.04f, 0.17f).x, p(0.04f, 0.17f).y)
-            cubicTo(p(0.045f, 0.12f).x, p(0.045f, 0.12f).y, p(0.07f, 0.075f).x, p(0.07f, 0.075f).y, p(0.13f, 0.062f).x, p(0.13f, 0.062f).y)
+            cubicTo(p(0.05f, 0.125f).x, p(0.05f, 0.125f).y, p(0.085f, 0.082f).x, p(0.085f, 0.082f).y, p(0.165f, 0.064f).x, p(0.165f, 0.064f).y)
             cubicTo(p(0.30f, 0.050f).x, p(0.30f, 0.050f).y, p(0.48f, 0.048f).x, p(0.48f, 0.048f).y, p(0.565f, 0.056f).x, p(0.565f, 0.056f).y)
             cubicTo(p(0.61f, 0.075f).x, p(0.61f, 0.075f).y, p(0.66f, 0.13f).x, p(0.66f, 0.13f).y, p(0.71f, 0.165f).x, p(0.71f, 0.165f).y)
             cubicTo(p(0.80f, 0.175f).x, p(0.80f, 0.175f).y, p(0.89f, 0.185f).x, p(0.89f, 0.185f).y, p(0.935f, 0.205f).x, p(0.935f, 0.205f).y)
@@ -409,8 +409,8 @@ fun CarRender(modifier: Modifier = Modifier) {
         }
         // glasshouse
         val glass = Path().apply {
-            moveTo(p(0.095f, 0.165f).x, p(0.095f, 0.165f).y)
-            cubicTo(p(0.10f, 0.12f).x, p(0.10f, 0.12f).y, p(0.12f, 0.085f).x, p(0.12f, 0.085f).y, p(0.16f, 0.078f).x, p(0.16f, 0.078f).y)
+            moveTo(p(0.115f, 0.165f).x, p(0.115f, 0.165f).y)
+            cubicTo(p(0.12f, 0.128f).x, p(0.12f, 0.128f).y, p(0.145f, 0.094f).x, p(0.145f, 0.094f).y, p(0.195f, 0.082f).x, p(0.195f, 0.082f).y)
             lineTo(p(0.545f, 0.072f).x, p(0.545f, 0.072f).y)
             cubicTo(p(0.585f, 0.085f).x, p(0.585f, 0.085f).y, p(0.63f, 0.13f).x, p(0.63f, 0.13f).y, p(0.665f, 0.168f).x, p(0.665f, 0.168f).y)
             close()
@@ -421,10 +421,10 @@ fun CarRender(modifier: Modifier = Modifier) {
                 start = p(0.30f, 0.06f), end = p(0.42f, 0.18f)), topLeft = Offset(ox, oy), size = Size(u, 0.2f * u))
             // pillars
             drawRect(Color(0xFF0A0B0E), topLeft = p(0.385f, 0.06f), size = Size(0.016f * u, 0.12f * u), alpha = fade)
-            drawRect(Color(0xFF0A0B0E), topLeft = p(0.215f, 0.06f), size = Size(0.012f * u, 0.12f * u), alpha = fade)
+            drawRect(Color(0xFF0A0B0E), topLeft = p(0.24f, 0.06f), size = Size(0.014f * u, 0.12f * u), alpha = fade)
         }
         // roof rails, mirror, door handles
-        drawLine(Color(0xFF22252B).copy(alpha = fade), p(0.16f, 0.050f), p(0.52f, 0.044f), strokeWidth = 0.008f * u, cap = StrokeCap.Round)
+        drawLine(Color(0xFF22252B).copy(alpha = fade), p(0.20f, 0.052f), p(0.52f, 0.045f), strokeWidth = 0.008f * u, cap = StrokeCap.Round)
         drawRoundRect(Color(0xFF22252B).copy(alpha = fade), topLeft = p(0.635f, 0.150f), size = Size(0.04f * u, 0.022f * u), cornerRadius = CornerRadius(0.01f * u))
         drawLine(Color.Black.copy(alpha = 0.35f * fade), p(0.335f, 0.205f), p(0.365f, 0.205f), strokeWidth = 0.006f * u, cap = StrokeCap.Round)
         drawLine(Color.Black.copy(alpha = 0.35f * fade), p(0.535f, 0.207f), p(0.565f, 0.207f), strokeWidth = 0.006f * u, cap = StrokeCap.Round)
