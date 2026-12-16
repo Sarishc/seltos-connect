@@ -7,6 +7,9 @@ on:
   push:
     branches: ['claude/**']
 
+permissions:
+  contents: write
+
 jobs:
   e2e:
     runs-on: ubuntu-latest
@@ -46,6 +49,16 @@ jobs:
         with:
           name: e2e-results
           path: shots-e2e/
+
+      - name: Publish screenshots to the ci-e2e-shots branch
+        if: always()
+        run: |
+          mkdir -p /tmp/pub && cp -r shots-e2e/* /tmp/pub/ 2>/dev/null || true
+          cd /tmp/pub
+          git init -q -b ci-e2e-shots
+          git config user.name "ci" && git config user.email "ci@users.noreply.github.com"
+          git add -A && git commit -qm "E2E results for ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-e2e-shots
 
       - name: Fail on any failed check
         run: |

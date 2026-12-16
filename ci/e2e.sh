@@ -28,7 +28,7 @@ dump() {
     grep -q "<hierarchy" $OUT/ui.xml && return 0
     sleep 1
   done
-  echo "  (uiautomator dump failed)"; return 1
+  echo "  (uiautomator dump failed: $(adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tail -1))" >&2; return 1
 }
 find_xy() { dump && python3 "$HERE/uifind.py" $OUT/ui.xml "$@"; }
 # Tap the first node matching a regex, scrolling down up to 4 times to find it.
@@ -83,8 +83,9 @@ tap "Ask anything about your Seltos" && tap "Is my car healthy right now" \
 shot ai_chat_no_key
 back
 
-# Point AI at the mock server (new activity on top; the app process and OBD link stay up).
-adb shell am start -W -n $PKG/.MainActivity --es ai_key mock-key-not-real --es ai_base "http://127.0.0.1:$PORT" --ei tab 0
+# Point AI at the mock server. --activity-clear-task recreates the screen with these extras
+# (a plain am start would just bring the old task forward); the app process and OBD link stay up.
+adb shell am start -W --activity-clear-task -n $PKG/.MainActivity --es ai_key mock-key-not-real --es ai_base "http://127.0.0.1:$PORT" --ei tab 0
 sleep 3
 
 # ---------- 2. Live tab with the simulated dongle ----------
