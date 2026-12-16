@@ -18,15 +18,17 @@ phone GPS for trips/parking, Gemini API for AI features. All data stays on the p
 - Emulator: start an AVD (API 34), then the same `adb install`.
 - With sample data (empty install only): `adb shell am start -n com.sarish.seltosconnect/.MainActivity --ez demo true --ei tab 0`
   (`tab`: 0 Live, 1 Health, 2 My car, 3 Service, 4 AI)
-- Smoke test with screenshots: `bash ci/smoke.sh` (needs a running emulator and a built APK)
+- Smoke test with screenshots: `bash ci/smoke.sh` (needs a running emulator and a built APK). Exits non-zero, failing CI,
+  if the install fails, the app crashes/ANRs, or it isn't running after a tab opens; reasons in `shots/failures.txt`
 
 ## Code map
 
 - `obd/` — ELM327 link (`ObdManager`), reply parsing (`ObdParser`), code meanings
-- `predict/` — fuel/battery maths, health score, anomaly detector, IVT health, crank capture (pure Kotlin where possible)
+- `predict/` — `Math.kt` (fuel/battery maths), `HealthScore.kt`, `Predictors.kt` (anomaly detector, IVT health, crank capture); pure Kotlin where possible
 - `ai/` — Gemini REST client, prompts (`AiFeatures`), car-data context, media helpers
 - `location/` — trip foreground service, car-Bluetooth receiver (auto parking / auto trips)
-- `ui/` — `Theme.kt` (Obsidian & Ice palette, Michroma + Inter, LuxCard/Pill/Reveal), `Widgets.kt`, one file per screen
+- `reminders/` — `ReminderWorker` (daily due-soon/overdue notifications); `Notify.kt` at the package root
+- `ui/` — `Theme.kt` (Obsidian & Ice palette, Michroma + Inter, LuxCard/Pill/Reveal), `Widgets.kt`, one file per screen (tab 3 "Service" is `RemindersScreen.kt`)
 - `data/Store.kt` — all persistence; `data/DemoData.kt` — sample data
 
 ## Conventions

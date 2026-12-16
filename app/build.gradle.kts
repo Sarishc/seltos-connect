@@ -4,6 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// One fixed signing key for every build, so a new APK installs over the old one
+// and keeps the app's data. CI restores the keystore from repo secrets and sets
+// these variables; without them (e.g. Android Studio) the usual debug key is used.
+val fixedKeystore = System.getenv("SIGNING_KEYSTORE_PATH")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+    ?.takeIf { it.exists() }
+
 android {
     namespace = "com.sarish.seltosconnect"
     compileSdk = 35
@@ -12,12 +20,28 @@ android {
         applicationId = "com.sarish.seltosconnect"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        // CI run number, so each GitHub build counts as a newer version.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
     }
 
+    signingConfigs {
+        if (fixedKeystore != null) {
+            create("fixed") {
+                storeFile = fixedKeystore
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (fixedKeystore != null) signingConfig = signingConfigs.getByName("fixed")
+        }
         release {
+            if (fixedKeystore != null) signingConfig = signingConfigs.getByName("fixed")
             isMinifyEnabled = false
         }
     }
