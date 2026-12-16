@@ -49,10 +49,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.sarish.seltosconnect.ai.AiFeatures
 import com.sarish.seltosconnect.data.FuelEntry
 import com.sarish.seltosconnect.data.Parking
 import com.sarish.seltosconnect.data.Store
+import com.sarish.seltosconnect.location.Gpx
 import com.sarish.seltosconnect.location.TripService
 import com.sarish.seltosconnect.predict.FuelMath
 import kotlinx.coroutines.launch
@@ -80,6 +82,8 @@ fun CarScreen(modifier: Modifier) {
     val fuelStats = remember(changes) { FuelMath.stats(fuel) }
     val potholes = remember(changes) { Store.potholes(ctx) }
     val autoTrips = remember(changes) { Store.autoTrips(ctx) }
+    val routed = remember(changes) { trips.take(15).filter { Store.hasRoute(ctx, it.id) }.map { it.id }.toSet() }
+    var openRoute by remember { mutableStateOf<Long?>(null) }
     var fuelDialog by remember { mutableStateOf<Pair<FuelEntry, Boolean>?>(null) }
     var coaching by remember { mutableStateOf<Long?>(null) }
     var coachError by remember { mutableStateOf<String?>(null) }
@@ -88,6 +92,7 @@ fun CarScreen(modifier: Modifier) {
     val dist = remember(parking) { parking?.let { distanceTo(ctx, it) } }
     val tfmt = remember { SimpleDateFormat("EEE d MMM · h:mm a", Locale.getDefault()) }
     val dfmt = remember { SimpleDateFormat("d MMM", Locale.getDefault()) }
+    val hfmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp)) {
         Reveal(0) { ScreenTitle("My Seltos", "Location") }
@@ -144,7 +149,8 @@ fun CarScreen(modifier: Modifier) {
                             PulseDot(Bad, true); Spacer(Modifier.width(8.dp)); Eyebrow("Recording journey", color = Ice)
                         }
                         Metric("%.2f".format(trip.km), "km", 34.sp)
-                        Text("Started ${DateUtils.getRelativeTimeSpanString(trip.start)} · top %.0f km/h · ${trip.harshAccel + trip.harshBrake} harsh events".format(trip.maxKmh),
+                        Text("Started ${DateUtils.getRelativeTimeSpanString(trip.start)} · top %.0f km/h · ${trip.harshAccel + trip.harshBrake} harsh events".format(trip.maxKmh) +
+                            if (trip.stops > 0) " · ${trip.stops} ${if (trip.stops == 1) "stop" else "stops"}" else "",
                             color = Ink2, fontSize = 12.sp)
                         Pill("End trip", Modifier.fillMaxWidth().padding(top = 12.dp)) { TripService.stop(ctx) }
                     }
@@ -179,6 +185,28 @@ fun CarScreen(modifier: Modifier) {
                             Text("${t.harshAccel + t.harshBrake} harsh", color = Ink2, fontSize = 12.sp)
                             Text("%.0f min idle".format(t.idleMin), color = Ink2, fontSize = 12.sp)
                             if (t.potholes > 0) Text("${t.potholes} jolts", color = Ink2, fontSize = 12.sp)
+                            if (t.stops.isNotEmpty()) Text("${t.stops.size} ${if (t.stops.size == 1) "stop" else "stops"}", color = Ink2, fontSize = 12.sp)
+                        }
+                        if (t.id in routed || t.stops.isNotEmpty()) {
+                            TextButton(onClick = { openRoute = if (openRoute == t.id) null else t.id }) {
+                                Text(if (openRoute == t.id) "Hide route" else if (t.id in routed) "Route and stops" else "Stops", color = Ice, fontSize = 12.sp)
+                            }
+                        }
+                        if (openRoute == t.id) {
+                            val points = remember(t.id, changes) { Store.route(ctx, t.id) }
+                            if (points.size >= 2) {
+                                RouteSketch(points, t.stops, Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)))
+                            }
+                            t.stops.forEach { st ->
+                                Text("Stopped %.0f min · ${hfmt.format(Date(st.start))}${if (st.engineOff) " · engine off" else ""}".format(st.minutes),
+                                    color = Ice, fontSize = 12.sp,
+                                    modifier = Modifier.padding(vertical = 4.dp).clickable {
+                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${st.lat},${st.lon}?q=${st.lat},${st.lon}(Stop)")))
+                                    })
+                            }
+                            if (points.size >= 2) {
+                                Pill("Export GPX", Modifier.padding(vertical = 8.dp), primary = false) { shareGpx(ctx, t, points) }
+                            }
                         }
                         Hairline()
                         if (t.coach != null) {
@@ -307,4 +335,18 @@ private fun sharePotholes(ctx: Context, list: List<com.sarish.seltosconnect.data
     val send = Intent(Intent.ACTION_SEND).setType("application/geo+json").putExtra(Intent.EXTRA_TEXT, geo)
         .putExtra(Intent.EXTRA_SUBJECT, "Potholes logged by Seltos Connect")
     ctx.startActivity(Intent.createChooser(send, "Export potholes"))
+}
+
+/** Share one journey as a GPX file, which Google Earth, OsmAnd and most map apps open. */
+private fun shareGpx(ctx: Context, t: com.sarish.seltosconnect.data.Trip, points: List<com.sarish.seltosconnect.location.RoutePoint>) {
+    val name = "Seltos journey " + SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()).format(Date(t.start))
+    val dir = java.io.File(ctx.cacheDir, "exports").apply { mkdirs() }
+    val file = java.io.File(dir, "seltos-trip-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(t.start))}.gpx")
+    file.writeText(Gpx.write(name, points, t.stops))
+    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+    val send = Intent(Intent.ACTION_SEND).setType("application/gpx+xml")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_SUBJECT, name)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    ctx.startActivity(Intent.createChooser(send, "Export journey"))
 }

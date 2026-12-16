@@ -9,14 +9,14 @@ Native Android (Kotlin + Jetpack Compose), in an "Obsidian and Ice" luxury theme
 |---|---|---|
 | Live | RPM, speed, coolant temp, battery voltage, engine load, throttle, intake temp, fuel level* | OBD-II Bluetooth dongle |
 | Health | Check-engine light status, stored + pending fault codes with plain-English meaning, clear codes | OBD-II Bluetooth dongle |
-| My car | Auto-save parking spot when your phone leaves the car's Bluetooth, "Walk to car", GPS trip logging + history | Phone only |
+| My car | Auto-save parking spot when your phone leaves the car's Bluetooth, "Walk to car", GPS trip logging + history with each journey's route, stops and GPX export | Phone only |
 | Service | Service, insurance, PUC, tyres, battery, FASTag; by date and/or odometer km, with daily notifications | Phone only |
 | AI | AI mechanic chat (text or Hindi/English voice) that knows your data, service-bill auditor, warning-light scanner, document scanner, noise check | Gemini API key |
 
 On-device AI (no internet, nothing leaves the phone): battery failure forecast from cranking voltage, IVT health model
 (RPM flares and learned ratio per speed band), anomaly detection that learns your car's normal coolant, idle, charging
 voltage and fuel trims. Also: live km/l, driving events (harsh accel/brake, idling, over-revving), trip coaching,
-fuel log with real km/l and ₹/km, pothole logging with GeoJSON export, auto-recording trips when the phone joins the car's Bluetooth.
+fuel log with real km/l and ₹/km, trip and stop rules after Traccar's (5-minute stops, no car-park-shuffle trips, GPS jumps filtered out), pothole logging with GeoJSON export, auto-recording trips when the phone joins the car's Bluetooth.
 
 *Fuel level only shows if your engine computer reports PID 0x2F; many Kia ECUs don't.
 

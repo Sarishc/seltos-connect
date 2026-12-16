@@ -243,3 +243,30 @@ fun MiniMap(modifier: Modifier = Modifier) {
         drawCircle(Ice, 7.dp.toPx() / 1.2f, car)
     }
 }
+
+/**
+ * A trip's route drawn to scale, without map tiles (no network, nothing leaves the phone):
+ * the line, a start dot, the end in ice, and its stops as amber dots.
+ */
+@Composable
+fun RouteSketch(
+    points: List<com.sarish.seltosconnect.location.RoutePoint>,
+    stops: List<com.sarish.seltosconnect.location.Stop>,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        drawRect(Bg)
+        if (points.size < 2) return@Canvas
+        val pr = com.sarish.seltosconnect.location.RouteProjection(points, size.width, size.height, 14.dp.toPx())
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(pr.x(points[0].lon), pr.y(points[0].lat))
+            points.drop(1).forEach { lineTo(pr.x(it.lon), pr.y(it.lat)) }
+        }
+        drawPath(path, Ice.copy(alpha = 0.25f), style = Stroke(7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawPath(path, Ice, style = Stroke(2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        stops.forEach { drawCircle(Warn, 4.dp.toPx(), Offset(pr.x(it.lon), pr.y(it.lat))) }
+        drawCircle(Ink, 4.dp.toPx(), Offset(pr.x(points.first().lon), pr.y(points.first().lat)))
+        drawCircle(Ice, 6.dp.toPx(), Offset(pr.x(points.last().lon), pr.y(points.last().lat)))
+        drawCircle(Bg, 2.5.dp.toPx(), Offset(pr.x(points.last().lon), pr.y(points.last().lat)))
+    }
+}

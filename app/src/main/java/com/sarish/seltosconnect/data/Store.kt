@@ -2,10 +2,14 @@ package com.sarish.seltosconnect.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.sarish.seltosconnect.location.RouteCodec
+import com.sarish.seltosconnect.location.RoutePoint
+import com.sarish.seltosconnect.location.Stop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 data class Parking(val lat: Double, val lon: Double, val accuracyM: Float, val time: Long)
 
@@ -22,6 +26,8 @@ data class Trip(
     val obdLitres: Double? = null,
     val potholes: Int = 0,
     val coach: String? = null,
+    /** Stops of 5+ minutes (or 1+ minute with the engine off) during the journey. */
+    val stops: List<Stop> = emptyList(),
 )
 
 data class Reminder(
@@ -123,6 +129,13 @@ object Store {
         .put("ha", t.harshAccel).put("hb", t.harshBrake).put("idle", t.idleMin).put("rev", t.overRevSec)
         .put("pot", t.potholes)
         .also { o -> t.obdLitres?.let { o.put("lit", it) }; t.coach?.let { o.put("coach", it) } }
+        .also { o ->
+            if (t.stops.isNotEmpty()) o.put("stops", JSONArray().also { a ->
+                t.stops.forEach { s ->
+                    a.put(JSONObject().put("s", s.start).put("e", s.end).put("lat", s.lat).put("lon", s.lon).put("off", s.engineOff))
+                }
+            })
+        }
 
     private fun tripFrom(o: JSONObject) = Trip(
         id = o.getLong("id"), start = o.getLong("s"), end = o.getLong("e"),
@@ -131,12 +144,41 @@ object Store {
         overRevSec = o.optInt("rev"), potholes = o.optInt("pot"),
         obdLitres = if (o.has("lit")) o.getDouble("lit") else null,
         coach = if (o.has("coach")) o.getString("coach") else null,
+        stops = o.optJSONArray("stops")?.let { a ->
+            (0 until a.length()).map { i ->
+                val s = a.getJSONObject(i)
+                Stop(s.getLong("s"), s.getLong("e"), s.getDouble("lat"), s.getDouble("lon"), s.optBoolean("off"))
+            }
+        } ?: emptyList(),
     )
 
     fun trips(c: Context): List<Trip> = read(c, "trips", ::tripFrom).sortedByDescending { it.start }
-    fun addTrip(c: Context, t: Trip) = append(c, "trips", tripJson(t), keepLast = 500)
+    fun addTrip(c: Context, t: Trip, route: List<RoutePoint> = emptyList()) {
+        if (route.size >= 2) saveRoute(c, t.id, route)
+        append(c, "trips", tripJson(t), keepLast = 500)
+        pruneRoutes(c)
+    }
     fun updateTrip(c: Context, t: Trip) = writeTrips(c, trips(c).map { if (it.id == t.id) t else it })
-    fun deleteTrip(c: Context, id: Long) = writeTrips(c, trips(c).filter { it.id != id })
+    fun deleteTrip(c: Context, id: Long) {
+        routeFile(c, id).delete()
+        writeTrips(c, trips(c).filter { it.id != id })
+    }
+
+    // ---- Routes: one small text file per trip, files/routes/<trip id>.csv --------------
+    private fun routeFile(c: Context, id: Long) = File(File(c.filesDir, "routes"), "$id.csv")
+    fun hasRoute(c: Context, id: Long) = routeFile(c, id).exists()
+    fun route(c: Context, id: Long): List<RoutePoint> =
+        routeFile(c, id).takeIf { it.exists() }?.let { RouteCodec.decode(it.readText()) } ?: emptyList()
+    fun saveRoute(c: Context, id: Long, points: List<RoutePoint>) {
+        val f = routeFile(c, id)
+        f.parentFile?.mkdirs()
+        f.writeText(RouteCodec.encode(points))
+    }
+    /** Drop routes whose trip was trimmed off the 500-trip history. */
+    private fun pruneRoutes(c: Context) {
+        val keep = trips(c).map { "${it.id}.csv" }.toSet()
+        File(c.filesDir, "routes").listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
+    }
     private fun writeTrips(c: Context, list: List<Trip>) {
         val a = JSONArray(); list.sortedBy { it.start }.forEach { a.put(tripJson(it)) }; putArr(c, "trips", a)
     }

@@ -22,7 +22,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Unit tests (OBD parsing, fuel/battery/health maths)
+      - name: Unit tests (OBD parsing, maths, trip logic)
         run: gradle testDebugUnitTest --console=plain --no-daemon
 
       - name: Upload test report
