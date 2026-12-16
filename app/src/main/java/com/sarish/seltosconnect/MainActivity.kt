@@ -85,6 +85,11 @@ import com.sarish.seltosconnect.ui.NavBg
 import com.sarish.seltosconnect.ui.ambientBackground
 import com.sarish.seltosconnect.ui.RemindersScreen
 import com.sarish.seltosconnect.ui.SeltosTheme
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.animation.core.animateFloatAsState
 
 class MainActivity : ComponentActivity() {
 
@@ -182,37 +187,56 @@ private val tabs: List<Pair<String, ImageVector>> = listOf(
 )
 
 /**
- * Flat, minimal tab bar: thin icons and small labels, the active tab simply brighter.
- * Tabs ripple on touch, brighten under a hover pointer, and give a light haptic tick.
+ * Floating glass tab bar: a smoked capsule above the page with a bright hairline on top.
+ * The active tab glows champagne with a small lit dot under it. Tabs ripple on touch,
+ * brighten under a hover pointer, and give a light haptic tick.
  */
 @Composable
 private fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
     val haptic = LocalHapticFeedback.current
-    // flat bar on the page colour, divided by one hairline; the active tab is simply brighter
-    Column(Modifier.fillMaxWidth().background(NavBg).navigationBarsPadding()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
-        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Row(Modifier.fillMaxWidth()) {
-                tabs.forEachIndexed { i, (label, icon) ->
-                    val active = i == selected
-                    val src = remember { MutableInteractionSource() }
-                    val hovered by src.collectIsHoveredAsState()
-                    val color by animateColorAsState(if (active) Ink else if (hovered) Ink2 else Ink3, tween(Motion.MEDIUM), label = "navColor")
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(58.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .selectable(active, interactionSource = src, indication = ripple(color = Color.White), role = Role.Tab) {
-                                if (!active) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) }
-                            },
-                    ) {
-                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-                        Text(label, color = color, fontSize = 10.sp, letterSpacing = 0.2.sp,
-                            fontWeight = FontWeight(if (active) 600 else 400), modifier = Modifier.padding(top = 5.dp))
-                    }
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp)) {
+        val shape = RoundedCornerShape(34.dp)
+        Row(
+            Modifier.fillMaxWidth()
+                .drawBehind {
+                    drawRoundRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)), startY = size.height * 0.2f, endY = size.height + 22.dp.toPx()),
+                        topLeft = Offset(10.dp.toPx(), 10.dp.toPx()), size = Size(size.width - 20.dp.toPx(), size.height + 8.dp.toPx()),
+                        cornerRadius = CornerRadius(34.dp.toPx()))
+                }
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xF0282624), Color(0xF5121214))))
+                .border(1.dp, Brush.verticalGradient(listOf(LineHi, Line)), shape)
+                .padding(horizontal = 6.dp),
+        ) {
+            tabs.forEachIndexed { i, (label, icon) ->
+                val active = i == selected
+                val src = remember { MutableInteractionSource() }
+                val hovered by src.collectIsHoveredAsState()
+                val color by animateColorAsState(if (active) IceLight else if (hovered) Ink else Ink3, tween(Motion.MEDIUM), label = "navColor")
+                val glow by animateFloatAsState(if (active) 1f else 0f, tween(Motion.LONG, easing = Motion.Emphasized), label = "navGlow")
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(66.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .selectable(active, interactionSource = src, indication = ripple(color = Ice), role = Role.Tab) {
+                            if (!active) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) }
+                        }
+                        .drawBehind {
+                            if (glow > 0f) {
+                                drawCircle(Brush.radialGradient(listOf(Ice.copy(alpha = 0.3f * glow), Color.Transparent),
+                                    center = Offset(size.width / 2, size.height * 0.36f), radius = 26.dp.toPx()),
+                                    radius = 26.dp.toPx(), center = Offset(size.width / 2, size.height * 0.36f))
+                                drawCircle(Ice.copy(alpha = glow), 2.dp.toPx(), Offset(size.width / 2, size.height - 6.dp.toPx()))
+                                drawCircle(Ice.copy(alpha = 0.35f * glow), 5.dp.toPx(), Offset(size.width / 2, size.height - 6.dp.toPx()))
+                            }
+                        },
+                ) {
+                    Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                    Text(label, color = color, fontSize = 10.sp, letterSpacing = 0.5.sp,
+                        fontWeight = FontWeight(if (active) 500 else 400), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
                 }
             }
         }

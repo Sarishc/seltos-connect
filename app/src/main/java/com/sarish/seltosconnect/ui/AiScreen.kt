@@ -175,7 +175,12 @@ private fun AiHome(open: (AiPane) -> Unit) {
     val changes by Store.changes.collectAsState()
     val hasKey = remember(changes) { AiSettings.apiKey(ctx).isNotBlank() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp)) {
-        Reveal(0) { ScreenTitle("AI garage", "Concierge", "Gemini, grounded in your own car's data") }
+        Reveal(0) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.padding(start = 0.dp, end = 6.dp, bottom = 14.dp)) { GoldOrb(54.dp) }
+                ScreenTitle("AI garage", "Concierge", "Gemini, grounded in your own car's data")
+            }
+        }
         if (!hasKey) Reveal(1) {
             LuxCard(accent = Ice.copy(alpha = 0.5f), onClick = { open(AiPane.SETTINGS) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
