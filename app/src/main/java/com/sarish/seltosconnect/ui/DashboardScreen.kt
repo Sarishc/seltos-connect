@@ -2,6 +2,27 @@ package com.sarish.seltosconnect.ui
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
+import com.sarish.seltosconnect.predict.IvtHealth
+import com.sarish.seltosconnect.predict.HealthScore
+import com.sarish.seltosconnect.predict.BatteryMath
+import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ripple
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,37 +95,61 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         odo?.let { append(" · ${"%,d".format(it)} km") }
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 22.dp)) {
-        // ---- Name and one status line ----
+    val battery = remember(changes) { BatteryMath.health(Store.cranks(ctx)) }
+    val ivt by IvtHealth.status.collectAsState()
+    val score = remember(changes, ivt) { HealthScore.compute(obd.lastReport, battery, ivt, Store.alerts(ctx)).score }
+    val lastTrip = remember(changes) { Store.trips(ctx).firstOrNull() }
+    val lastRoute = remember(lastTrip) { lastTrip?.let { Store.route(ctx, it.id) } ?: emptyList() }
+    val overdue = remember(changes, odo) {
+        val now = System.currentTimeMillis()
+        Store.reminders(ctx).firstOrNull { r -> (r.dueDate != null && r.dueDate < now) || (r.dueKm != null && odo != null && r.dueKm <= odo) }
+    }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 22.dp)) {
+        // ---- Greeting, the car's name in serif, and glass status chips ----
         Reveal(0) {
-            Column {
-                Text("Seltos", color = Ink, fontSize = 34.sp, fontWeight = FontWeight(400), letterSpacing = (-0.5).sp)
-                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (status == ObdStatus.CONNECTED || status == ObdStatus.CONNECTING) {
-                        PulseDot(if (connected) Good else Warn, true)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(statusLine, color = Ink2, fontSize = 14.sp)
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                Caps(greeting)
+                Text("Seltos", fontFamily = Serif, color = Ink, fontSize = 48.sp, lineHeight = 50.sp, modifier = Modifier.padding(top = 4.dp))
+                Text("HTK(O) · 1.5 IVT" + (odo?.let { " · ${"%,d".format(it)} km" } ?: ""), color = Ink2, fontSize = 13.sp)
+                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassStatus(statusLine.substringBefore(" · ").let { if (connected && (live.rpm ?: 0) > 0) "OBD linked · engine running" else it },
+                        color = when (status) { ObdStatus.CONNECTED -> Good; ObdStatus.CONNECTING -> Warn; else -> Ink3 })
+                    if (parking != null && !connected) GlassStatus("Find car", color = Ice) { goTo(2) }
                 }
             }
         }
 
-        // ---- The car: large and edge to edge, like a studio shot ----
+        // ---- The car under a spotlight, edge to edge ----
         Reveal(1) {
             Box(Modifier.layout { m, c ->
                 // ignore the page's side padding so the car can use the full screen width
-                val bleed = 24.dp.roundToPx()
+                val bleed = 20.dp.roundToPx()
                 val w = c.maxWidth + 2 * bleed
                 val pl = m.measure(c.copy(minWidth = w, maxWidth = w))
                 layout(c.maxWidth, pl.height) { pl.place(-bleed, 0) }
             }) {
-                CarHero(caption = null, height = 250.dp)
+                CarHero(caption = null, height = 230.dp)
             }
         }
 
-        // ---- One row of quiet icon controls (each does something real) ----
+        // ---- Three glowing gauges on a glass panel ----
         Reveal(2) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            LuxCard(padding = 14.dp, onClick = { goTo(1) }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    GaugeCell("Health", score?.toString() ?: "--", "", score?.let { it / 100f },
+                        when { score == null -> Ice; score >= 80 -> Ice; score >= 60 -> Warn; else -> Bad })
+                    GaugeCell("Battery V", live.batteryV?.let { "%.1f".format(it) } ?: "--", "",
+                        live.batteryV?.let { ((it - 11.0) / 3.5).toFloat() }, if ((live.batteryV ?: 13.0) < 12.0) Bad else Good)
+                    GaugeCell("To service", nextKm?.let { if (it >= 1000) "%.1fk".format(it / 1000.0) else it.toString() } ?: "--", "",
+                        nextKm?.let { 1f - (it / 10000f).coerceIn(0f, 1f) }, Ice)
+                }
+            }
+        }
+
+        // ---- Large round controls with a metal rim (each does something real) ----
+        Reveal(3) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 QuickAction(if (connected) Icons.Outlined.BluetoothConnected else Icons.Outlined.Bluetooth,
                     if (connected) "Disconnect OBD" else "Link OBD dongle", active = connected,
                     caption = when (status) { ObdStatus.CONNECTED -> "Linked"; ObdStatus.CONNECTING -> "Linking"; else -> "Link" }) {
@@ -120,22 +165,27 @@ fun DashboardScreen(modifier: Modifier, goTo: (Int) -> Unit) {
             }
         }
 
-        // ---- The list: thin icons, plain words, lots of air ----
-        Reveal(3) {
-            Column(Modifier.padding(top = 10.dp)) {
-                MenuRow(Icons.Outlined.MonitorHeart, "Health", "Score, fault codes and systems") { goTo(1) }
-                MenuRow(Icons.Outlined.LocationOn, "Location",
-                    parking?.let { "Parked ${DateUtils.getRelativeTimeSpanString(it.time)}" } ?: "Save where you park") { goTo(2) }
-                MenuRow(Icons.Outlined.Route, "Trips", "Journeys, routes and AI coaching") { goTo(2) }
-                MenuRow(Icons.Outlined.LocalGasStation, "Fuel",
-                    fuel.maxByOrNull { it.time }?.let { "Last fill ${"%.1f".format(it.litres)} L" } ?: "Log fill-ups, see km/l") { goTo(2) }
-                MenuRow(Icons.Outlined.Build, "Service",
-                    nextKm?.let { "Next service in ${"%,d".format(it)} km" } ?: "Service, insurance and PUC") { goTo(3) }
-                MenuRow(Icons.Outlined.AutoAwesome, "Assistant", "Ask anything about your car") { goTo(4) }
+        // ---- Picture tiles: the last trip's route and what's due ----
+        Reveal(4) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PictureTile(Modifier.weight(1.25f), "Last trip",
+                    lastTrip?.let { "%.1f km · %d min".format(it.km, ((it.end - it.start) / 60000).toInt()) } ?: "No trips yet",
+                    onClick = { goTo(2) }) {
+                    if (lastRoute.size >= 2) RouteSketch(lastRoute, lastTrip?.stops ?: emptyList(), Modifier.fillMaxSize(), background = Color.Transparent)
+                    else MiniMap(Modifier.fillMaxSize())
+                }
+                PictureTile(Modifier.weight(1f), "Service",
+                    overdue?.let { "${it.title} due" } ?: nextKm?.let { "In ${"%,d".format(it)} km" } ?: "Nothing due",
+                    onClick = { goTo(3) }, warn = overdue != null) {
+                    Box(Modifier.fillMaxSize().padding(14.dp), contentAlignment = Alignment.TopEnd) {
+                        Icon(if (overdue != null) Icons.Outlined.ReportProblem else Icons.Outlined.Build, null,
+                            tint = if (overdue != null) Warn else Ice, modifier = Modifier.size(22.dp))
+                    }
+                }
             }
         }
 
-        Reveal(4) { SectionHeader("Live data") }
+        Reveal(5) { SectionHeader("Live data") }
 
         // ---- Instrument cluster: rev ring and speed, like the car's own dials ----
         Reveal(5) {
@@ -223,5 +273,42 @@ private fun Tile(modifier: Modifier, label: String, value: String?, unit: String
         }
         Spacer(Modifier.height(10.dp))
         Metric(value ?: "--", if (value != null) unit else "", color = if (warn) Bad else Ink)
+    }
+}
+
+/** One gauge on the Live panel: a glowing arc around a thin number, tracked small caps under it. */
+@Composable
+private fun GaugeCell(label: String, value: String, unit: String, fraction: Float?, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        ArcGauge(fraction, size = 64.dp, color = color) {
+            Text(value + unit, color = Ink, fontSize = if (value.length > 3) 16.sp else 20.sp, fontWeight = FontWeight(300),
+                style = TextStyle(fontFeatureSettings = TABULAR))
+        }
+        Caps(label, size = 9.5.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** A tappable tile led by a picture (a route, an icon on a warm gradient), with a caps label and one line. */
+@Composable
+private fun PictureTile(modifier: Modifier, label: String, line: String, onClick: () -> Unit, warn: Boolean = false, art: @Composable () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, Motion.press(), label = "tileScale")
+    val edge by animateColorAsState(if (hovered || pressed) Ice.copy(alpha = 0.45f) else if (warn) Warn.copy(alpha = 0.35f) else Line, Motion.glide(), label = "tileEdge")
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier.height(112.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF2A251B), Color(0xFF141416), Color(0xFF111113))))
+            .border(1.dp, edge, shape)
+            .clickable(interactionSource = src, indication = ripple(color = Ice), role = Role.Button, onClickLabel = label) { onClick() },
+    ) {
+        art()
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 12.dp, bottom = 12.dp)) {
+            Caps(label, size = 9.sp)
+            Text(line, color = Ink, fontSize = 14.5.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+        }
     }
 }

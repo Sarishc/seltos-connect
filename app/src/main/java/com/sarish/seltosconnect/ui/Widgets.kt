@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import kotlin.math.cos
@@ -215,46 +216,94 @@ fun RingGauge(value: Float, max: Float, label: String, display: String, size: Dp
     }
 }
 
-/** Full-circle score ring, e.g. the health score out of 100: an ice sweep with a glow and fine ticks. */
+/**
+ * The health score as a large instrument: a lacquered dial with fine ticks around it and a
+ * champagne ring that draws itself in with a soft glow, the score in thin gold numerals.
+ * Amber or red instead of gold when the score is low.
+ */
 @Composable
-fun ScoreRing(score: Int?, size: Dp = 132.dp) {
-    val frac by animateFloatAsState((score ?: 0) / 100f, tween(1400, easing = Motion.Emphasized), label = "score")
+fun ScoreRing(score: Int?, size: Dp = 132.dp, caption: String = "OF 100") {
+    val frac by animateFloatAsState((score ?: 0) / 100f, tween(1600, easing = Motion.Emphasized), label = "score")
     val col = when { score == null -> Ink3; score >= 80 -> Ice; score >= 60 -> Warn; else -> Bad }
-    val shown by animateIntAsState(score ?: 0, tween(1400, easing = Motion.Emphasized), label = "scoreCount")
+    val shown by animateIntAsState(score ?: 0, tween(1600, easing = Motion.Emphasized), label = "scoreCount")
+    val big = size >= 180.dp
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val sw = 4.dp.toPx()
-            val inset = 10.dp.toPx()
+            val sw = (if (big) 8.dp else 4.dp).toPx()
+            val inset = (if (big) 16.dp else 10.dp).toPx()
             val d = this.size.minDimension - inset * 2
             val tl = Offset(inset, inset)
             val c = Offset(this.size.width / 2, this.size.height / 2)
+            // warm halo behind the dial
+            if (big) drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.22f), Color.Transparent), center = c, radius = this.size.minDimension * 0.75f),
+                radius = this.size.minDimension * 0.75f, center = c)
             val rOut = this.size.minDimension / 2 - 1.dp.toPx()
             for (i in 0 until 60) {
                 val ang = Math.toRadians(-90.0 + i * 6.0)
-                val rIn = rOut - (if (i % 5 == 0) 4.dp else 2.dp).toPx()
+                val rIn = rOut - (if (i % 5 == 0) 5.dp else 2.5.dp).toPx()
                 drawLine(
-                    if (i / 60f < frac) col.copy(alpha = 0.5f) else Outline.copy(alpha = 0.45f),
+                    if (i / 60f < frac) col.copy(alpha = 0.55f) else Ink.copy(alpha = if (i % 5 == 0) 0.3f else 0.12f),
                     Offset(c.x + rIn * cos(ang).toFloat(), c.y + rIn * sin(ang).toFloat()),
                     Offset(c.x + rOut * cos(ang).toFloat(), c.y + rOut * sin(ang).toFloat()),
                     strokeWidth = 1.dp.toPx(),
                 )
             }
-            drawArc(Divider, -90f, 360f, false, tl, Size(d, d), style = Stroke(sw))
+            // the lacquered face inside the ring
+            if (big) {
+                val face = d / 2 - sw * 2.2f
+                drawCircle(Color.Black.copy(alpha = 0.6f), face + 3.dp.toPx(), Offset(c.x, c.y + 8.dp.toPx()))
+                drawCircle(Brush.linearGradient(listOf(Color(0xFF2A2620), Color(0xFF121214), Color(0xFF0D0D0F)),
+                    start = Offset(c.x - face, c.y - face), end = Offset(c.x + face, c.y + face)), face, c)
+                drawCircle(Color.White.copy(alpha = 0.07f), face, c, style = Stroke(1.dp.toPx()))
+            }
+            drawArc(Color.White.copy(alpha = 0.06f), -90f, 360f, false, tl, Size(d, d), style = Stroke(sw))
             if (frac > 0.001f) {
-                drawArc(col.copy(alpha = 0.15f), -90f, 360f * frac, false, tl, Size(d, d), style = Stroke(sw * 3.5f, cap = StrokeCap.Round))
+                drawArc(col.copy(alpha = 0.22f), -90f, 360f * frac, false, tl, Size(d, d), style = Stroke(sw * 3.2f, cap = StrokeCap.Round))
                 rotate(-90f, pivot = c) {
                     drawArc(
-                        Brush.sweepGradient(0f to col.copy(alpha = 0.5f), frac.coerceAtLeast(0.01f) to col, 1f to col, center = c),
+                        Brush.sweepGradient(0f to col.copy(alpha = 0.55f), (frac * 0.6f).coerceAtLeast(0.01f) to col,
+                            frac.coerceAtLeast(0.02f) to (if (col == Ice) IceLight else col), 1f to col, center = c),
                         0f, 360f * frac, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round),
                     )
                 }
+                val ang = Math.toRadians(-90.0 + 360.0 * frac)
+                val tip = Offset(c.x + d / 2 * cos(ang).toFloat(), c.y + d / 2 * sin(ang).toFloat())
+                drawCircle(col.copy(alpha = 0.35f), sw * 1.3f, tip)
+                drawCircle(Ink, sw * 0.42f, tip)
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (score == null) "--" else shown.toString(), color = Ink, fontSize = 36.sp, fontWeight = FontWeight(200),
-                style = TextStyle(fontFeatureSettings = TABULAR))
-            Text("OF 100", color = Ink2, fontSize = 8.sp, letterSpacing = 2.sp)
+            Text(if (score == null) "--" else shown.toString(), fontSize = if (big) 68.sp else 36.sp, fontWeight = FontWeight(200),
+                style = TextStyle(fontFeatureSettings = TABULAR, brush = if (col == Ice) GoldText else Brush.verticalGradient(listOf(Ink, col)),
+                    lineHeight = if (big) 70.sp else 38.sp))
+            Text(caption, color = Ink2, fontSize = if (big) 9.5.sp else 8.sp, letterSpacing = 2.sp)
         }
+    }
+}
+
+/**
+ * A small 270° gauge for a glass panel: a champagne (or given colour) arc that draws in with a
+ * soft glow, around whatever [content] sits in the middle (a number or an icon).
+ */
+@Composable
+fun ArcGauge(fraction: Float?, modifier: Modifier = Modifier, size: Dp = 62.dp, color: Color = Ice, content: @Composable () -> Unit) {
+    val f by animateFloatAsState((fraction ?: 0f).coerceIn(0f, 1f), tween(1400, delayMillis = 200, easing = Motion.Emphasized), label = "arc")
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val sw = 4.dp.toPx()
+            val d = this.size.minDimension - sw * 2
+            val tl = Offset(sw, sw)
+            drawArc(Color.White.copy(alpha = 0.07f), 135f, 270f, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
+            if (fraction != null && f > 0.001f) {
+                val c = Offset(this.size.width / 2, this.size.height / 2)
+                drawArc(color.copy(alpha = 0.2f), 135f, 270f * f, false, tl, Size(d, d), style = Stroke(sw * 2.6f, cap = StrokeCap.Round))
+                rotate(135f, pivot = c) {
+                    drawArc(Brush.sweepGradient(0f to color.copy(alpha = 0.45f), (0.75f * f).coerceAtLeast(0.01f) to lerp(color, Color.White, 0.35f), 1f to color, center = c),
+                        0f, 270f * f, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
+                }
+            }
+        }
+        content()
     }
 }
 
@@ -302,12 +351,12 @@ fun MiniMap(modifier: Modifier = Modifier) {
     val a by t.animateFloat(0.5f, 0f, infiniteRepeatable(tween(1600), RepeatMode.Restart), label = "rippleA")
     Canvas(modifier) {
         val w = size.width; val h = size.height
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF20242D), Color(0xFF15171C))))
-        val road = Color(0xFF2C313B)
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF1C1A17), Color(0xFF0F0F10))))
+        val road = Color(0xFF262420)
         listOf(
             Offset(0f, h * 0.27f) to Offset(w, h * 0.38f), Offset(0f, h * 0.75f) to Offset(w, h * 0.64f),
             Offset(w * 0.2f, 0f) to Offset(w * 0.28f, h), Offset(w * 0.62f, 0f) to Offset(w * 0.55f, h),
-        ).forEach { (s, e) -> drawLine(road, s, e, strokeWidth = 18f); drawLine(Color(0xFF3A404C), s, e, strokeWidth = 1.5f) }
+        ).forEach { (s, e) -> drawLine(road, s, e, strokeWidth = 18f); drawLine(Color(0xFF34312B), s, e, strokeWidth = 1.5f) }
         val you = Offset(w * 0.18f, h * 0.92f); val car = Offset(w * 0.58f, h * 0.45f)
         val path = androidx.compose.ui.graphics.Path().apply {
             moveTo(you.x, you.y); quadraticTo(w * 0.4f, h * 0.8f, w * 0.44f, h * 0.62f); quadraticTo(w * 0.5f, h * 0.48f, car.x, car.y)
@@ -328,16 +377,17 @@ fun RouteSketch(
     points: List<com.sarish.seltosconnect.location.RoutePoint>,
     stops: List<com.sarish.seltosconnect.location.Stop>,
     modifier: Modifier = Modifier,
+    background: Color = Bg,
 ) {
     Canvas(modifier) {
-        drawRect(Bg)
+        drawRect(background)
         if (points.size < 2) return@Canvas
         val pr = com.sarish.seltosconnect.location.RouteProjection(points, size.width, size.height, 14.dp.toPx())
         val path = androidx.compose.ui.graphics.Path().apply {
             moveTo(pr.x(points[0].lon), pr.y(points[0].lat))
             points.drop(1).forEach { lineTo(pr.x(it.lon), pr.y(it.lat)) }
         }
-        drawPath(path, Ice.copy(alpha = 0.25f), style = Stroke(7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawPath(path, Ice.copy(alpha = 0.22f), style = Stroke(9.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         drawPath(path, Ice, style = Stroke(2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         stops.forEach { drawCircle(Warn, 4.dp.toPx(), Offset(pr.x(it.lon), pr.y(it.lat))) }
         drawCircle(Ink, 4.dp.toPx(), Offset(pr.x(points.first().lon), pr.y(points.first().lat)))
@@ -372,9 +422,11 @@ fun StudioCar(modifier: Modifier = Modifier) {
         val floorY = top + h * 0.985f
         val cx = left + w / 2
 
-        // backdrop light behind the car, so black paint reads against the dark page
-        drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.13f * e), Color.Transparent), center = Offset(cx, top + h * 0.55f), radius = w * 0.62f),
-            topLeft = Offset(cx - w * 0.7f, top - h * 0.25f), size = Size(w * 1.4f, h * 1.4f))
+        // a spotlight falling from above, and a warm backdrop light so black paint reads against the dark page
+        drawRect(Brush.verticalGradient(listOf(Bloom.copy(alpha = 0.10f * e), Color.Transparent), startY = 0f, endY = floorY),
+            topLeft = Offset(cx - w * 0.22f, 0f), size = Size(w * 0.44f, floorY))
+        drawOval(Brush.radialGradient(listOf(Bloom.copy(alpha = 0.22f * e), Bloom.copy(alpha = 0.06f * e), Color.Transparent), center = Offset(cx, top + h * 0.6f), radius = w * 0.66f),
+            topLeft = Offset(cx - w * 0.72f, top - h * 0.35f), size = Size(w * 1.44f, h * 1.6f))
         // light pool on the floor
         drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.09f * e), Color.Transparent), center = Offset(cx, floorY), radius = w * 0.55f),
             topLeft = Offset(cx - w * 0.62f, floorY - h * 0.16f), size = Size(w * 1.24f, h * 0.32f))
@@ -393,6 +445,9 @@ fun StudioCar(modifier: Modifier = Modifier) {
             }
             drawIntoCanvas { it.restore() }
         }
+        // a thin champagne line of light along the floor
+        drawOval(Brush.radialGradient(listOf(Bloom.copy(alpha = 0.7f * e), Color.Transparent), center = Offset(cx, floorY + h * 0.03f), radius = w * 0.4f),
+            topLeft = Offset(cx - w * 0.4f, floorY + h * 0.02f), size = Size(w * 0.8f, h * 0.02f))
         // contact shadow under the tyres
         drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.85f * e), Color.Transparent), center = Offset(cx, floorY), radius = w * 0.5f),
             topLeft = Offset(left + w * 0.02f, floorY - h * 0.035f), size = Size(w * 0.96f, h * 0.07f))
@@ -402,7 +457,7 @@ fun StudioCar(modifier: Modifier = Modifier) {
         drawIntoCanvas { it.saveLayer(dst, Paint()) }
         drawImage(car, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(w.toInt(), h.toInt()), alpha = e, filterQuality = FilterQuality.High)
         val bx = left + sweep * w
-        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
+        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color(0xFFFFF4DC).copy(alpha = 0.2f), Color.Transparent),
             start = Offset(bx - w * 0.12f, top), end = Offset(bx + w * 0.04f, top + h)),
             topLeft = dst.topLeft, size = dst.size, blendMode = BlendMode.SrcAtop)
         drawIntoCanvas { it.restore() }
@@ -568,5 +623,24 @@ fun CarTopView(spots: List<CarSpot>, modifier: Modifier = Modifier) {
             drawCircle(sp.color, r * 0.75f, c)
             drawCircle(Color.White.copy(alpha = 0.85f), r * 0.28f, c)
         }
+    }
+}
+
+/**
+ * The assistant's mark: a small gold orb with a slowly turning metallic rim and a halo that breathes.
+ */
+@Composable
+fun GoldOrb(size: Dp = 56.dp) {
+    val t = rememberInfiniteTransition(label = "orb")
+    val turn by t.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "orbTurn")
+    val breathe by t.animateFloat(0.85f, 1f, infiniteRepeatable(tween(1600, easing = Motion.Emphasized), RepeatMode.Reverse), label = "orbHalo")
+    Canvas(Modifier.size(size + 24.dp)) {
+        val c = Offset(this.size.width / 2, this.size.height / 2)
+        val r = size.toPx() / 2
+        drawCircle(Brush.radialGradient(listOf(Ice.copy(alpha = 0.45f * breathe), Color.Transparent), center = c, radius = r * 1.5f * breathe), r * 1.5f, c)
+        rotate(turn, pivot = c) {
+            drawCircle(Brush.sweepGradient(listOf(Color(0xFFF3E3C0), Color(0xFF8E7650), Color(0xFFE8D2A6), Color(0xFF4A3D2A), Color(0xFFF3E3C0)), center = c), r, c)
+        }
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF3DA), Ice, Color(0xFF3C3121)), center = Offset(c.x - r * 0.3f, c.y - r * 0.4f), radius = r * 1.5f), r - 3.dp.toPx(), c)
     }
 }

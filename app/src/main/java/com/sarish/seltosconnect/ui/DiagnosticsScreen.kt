@@ -3,6 +3,7 @@ package com.sarish.seltosconnect.ui
 import android.text.format.DateUtils
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -82,9 +83,14 @@ fun DiagnosticsScreen(modifier: Modifier, goTo: (Int) -> Unit) {
         }
 
         Reveal(1) {
+            Box(Modifier.fillMaxWidth().padding(bottom = 18.dp), contentAlignment = Alignment.Center) {
+                ScoreRing(summary.score, size = 224.dp, caption = "HEALTH INDEX")
+            }
+        }
+
+        Reveal(1) {
             LuxCard(padding = 18.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    ScoreRing(summary.score)
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (summary.lines.isEmpty()) {
                             Text("Connect the dongle and scan to get your first score.", color = Ink2, fontSize = 13.sp, lineHeight = 19.sp)
